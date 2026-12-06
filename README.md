@@ -67,3 +67,7 @@ Dans Armature importée, ouvrir Animations importées · Timeline. Les clips de 
 ### MD.06 — Retargeting humanoïde
 
 Ouvrir le personnage cible dans Armature importée, puis choisir un second FBX/GLB dans Retargeting · Mixamo et sélectionner un clip source. Le transfert échantillonne les rotations à 30 Hz (60 secondes maximum), associe les noms Mixamo et quelques alias anatomiques, et corrige les orientations de repos. Les os indispensables manquants ou ambigus entraînent un refus. Le nouveau clip est ajouté à la Timeline de la cible, sans écrasement des clips existants. Translations, root motion, doigts, échelles et correspondances manuelles exclus. Les clips restent en mémoire ; export, tests de déformation sur personnages réels et validation des packs Mixamo restent à effectuer.
+
+### MD.15 — Export des personnages importés
+
+Dans Armature importée, utiliser Exporter armature et clips GLB. La lecture est arrêtée avant export ; le graphe original, les skins et les clips présents dans la session sont transmis à GLTFExporter. Le fichier autonome est vérifié (en-tête GLB v2, présence des meshes et skins, nombre de clips, absence de ressources externes). Importer ensuite le GLB manuellement dans WarLike Engine. Les modèles éditables conservent leur export existant. Les tests navigateur couvrent un modèle synthétique riggé, deux clips et les facteurs PBR. La compatibilité avec les packs Mixamo réels et le rendu dans Engine doivent encore être certifiés ; aucune publication automatique des assets.
