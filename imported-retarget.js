@@ -123,3 +123,39 @@ export function correctFootSlide(rig,clip,times){
   return new THREE.AnimationClip(clip.name+' · Foot Lock',clip.duration,[...clip.tracks.filter(t=>!replacements.has(t.name)),...replacements.values()]);
  }finally{mixer.stopAllAction();mixer.uncacheRoot(root);for(const [o,p,q,z] of saved){o.position.copy(p);o.quaternion.copy(q);o.scale.copy(z);}root.updateMatrixWorld(true);}
 }
+
+
+// Generic offline hand-position constraint in character-root coordinates.
+// Limits bound the correction relative to each sampled pose, not anatomical joint limits.
+export function bakeHandIK(rig,clip,{side='left',goal,upperLimit=45,lowerLimit=60,fps=30}={}){
+ if(!['left','right'].includes(side)||!Array.isArray(goal)||goal.length!==3||!goal.every(Number.isFinite)||!Number.isFinite(clip?.duration)||clip.duration<=0||clip.duration>60||!Number.isInteger(fps)||fps<1||fps>60||![upperLimit,lowerLimit].every(n=>Number.isFinite(n)&&n>=0&&n<=180))throw Error('Paramètres IK invalides.');
+ const map=mapHumanoidBones(rig.bones),root=rig.root,upper=map.get(side+'arm'),lower=map.get(side+'forearm'),hand=map.get(side+'hand');
+ if(lower.parent!==upper||hand.parent!==lower)throw Error('Chaîne directe bras/avant-bras/main requise.');
+ const saved=[];root.traverse(o=>saved.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]));
+ const mixer=new THREE.AnimationMixer(root),times=[],values=[[],[],[]],joints=[upper,lower,hand];
+ const pos=o=>o.getWorldPosition(new THREE.Vector3());
+ let maxError=0;
+ try{
+  const action=mixer.clipAction(clip);action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.play();
+  const steps=Math.ceil(clip.duration*fps);
+  for(let i=0;i<=steps;i++){
+   const t=clip.duration*i/steps;times.push(t);action.reset().play();mixer.setTime(t);root.updateMatrixWorld(true);
+   const target=root.localToWorld(new THREE.Vector3(...goal)),base=joints.map(j=>j.quaternion.clone()),orientation=hand.getWorldQuaternion(new THREE.Quaternion());
+   for(let iteration=0;iteration<10;iteration++)for(const [joint,index,limit] of [[lower,1,lowerLimit],[upper,0,upperLimit]]){
+    const origin=pos(joint),a=pos(hand).sub(origin),b=target.clone().sub(origin);if(a.lengthSq()<1e-16||b.lengthSq()<1e-16)continue;
+    const delta=new THREE.Quaternion().setFromUnitVectors(a.normalize(),b.normalize()),parent=joint.parent?.getWorldQuaternion(new THREE.Quaternion())||new THREE.Quaternion();
+    joint.quaternion.premultiply(parent.clone().invert().multiply(delta).multiply(parent)).normalize();
+    const angle=base[index].angleTo(joint.quaternion),cap=limit*Math.PI/180;
+    if(angle>cap)joint.quaternion.copy(base[index].clone().slerp(joint.quaternion,cap/angle));
+    root.updateMatrixWorld(true);
+   }
+   hand.quaternion.copy(lower.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(orientation)).normalize();root.updateMatrixWorld(true);
+   maxError=Math.max(maxError,root.worldToLocal(pos(hand)).distanceTo(new THREE.Vector3(...goal)));
+   joints.forEach((j,k)=>{if(!finiteQuaternion(j.quaternion))throw Error('Rotation IK invalide.');const q=j.quaternion.clone(),v=values[k];if(v.length&&q.dot(new THREE.Quaternion().fromArray(v,v.length-4))<0)q.set(-q.x,-q.y,-q.z,-q.w);v.push(...q.toArray());});
+  }
+  const names=new Set(joints.flatMap(j=>[j.uuid+'.quaternion',j.name+'.quaternion']));
+  const tracks=clip.tracks.filter(t=>!names.has(t.name)).map(t=>t.clone());
+  joints.forEach((j,k)=>tracks.push(new THREE.QuaternionKeyframeTrack(j.uuid+'.quaternion',times,values[k])));
+  return {clip:new THREE.AnimationClip((clip.name||'Animation')+' · Hand IK '+side,clip.duration,tracks),maxError};
+ }finally{mixer.stopAllAction();mixer.uncacheRoot(root);for(const [o,p,q,z] of saved){o.position.copy(p);o.quaternion.copy(q);o.scale.copy(z);}root.updateMatrixWorld(true);}
+}
