@@ -1,3 +1,4 @@
+import {decimateGeometry} from './mesh-decimate.js';
 import * as THREE from 'three';
 import {subdivideTriangles} from './mesh-subdivision.js';
 import {booleanGeometry} from './mesh-boolean.js';
@@ -37,7 +38,7 @@ export function evaluateModifier(g,m,owner,objects){
   const other=objects.find(o=>o.uuid===m.operand&&o!==owner);if(!other||other.userData.rig)throw Error('Opérande statique requis.');
   validateTopologyInput(other.geometry);const proxy=new THREE.Mesh(g);owner.updateWorldMatrix(true,false);proxy.matrixAutoUpdate=false;proxy.matrix.copy(owner.matrixWorld);proxy.updateMatrixWorld(true);try{return booleanGeometry(proxy,other,m.operation);}finally{proxy.material.dispose();}
  }
- if(m.type==='decimate')throw Error('Decimate non disponible : simplification préservant la topologie à implémenter.');
+ if(m.type==='decimate')return decimateGeometry(g,m.ratio);
  throw Error('Modificateur inconnu.');
 }
 export function evaluateStack(owner,stack,objects){
