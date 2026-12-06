@@ -55,3 +55,7 @@ python bridge/blender_bridge.py convert-packs --output "$HOME/WarLikePrivate/con
 ```
 
 Utiliser les chemins réels des archives et une destination nouvelle hors dépôt. Le convertisseur utilise Blender en arrière-plan avec conservation des actions, des armatures et des skins, puis vérifie la structure GLB et la présence de clips de durée positive. Les références Arissa doivent contenir un skin. Le rapport documente les fichiers convertis, les erreurs, les index de clips et les empreintes SHA-256. Aucune publication automatique. La commande ne certifie pas le retargeting ni l'import dans l'éditeur Web. Les tests de bridge simulent Blender ; les quatre packs réels restent à convertir sur une installation compatible.
+
+### MD.04 — Inspection des armatures importées
+
+Dans Espace 3D, ouvrir Armature importée · Inspection et choisir un FBX ou GLB autonome (64 Mio maximum). L'import conserve le graphe original, les skins et les clips en mémoire, affiche le squelette et permet de consulter les os, leurs parents et positions locales. Les ressources externes sont refusées. Cette session est distincte du modèle éditable : ni sauvegarde du projet, ni export du modèle importé, ni édition des os, ni lecture des clips ne sont encore pris en charge. La lecture sera traitée dans MD.05. Aucun fichier Mixamo n'est distribué.
