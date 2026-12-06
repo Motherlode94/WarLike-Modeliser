@@ -97,7 +97,27 @@ function mountRetargetPanel(host,{getTarget,player,notify}){
   let name=result.clip.name,i=2;while(target.clips.some(c=>c.name===name))name=result.clip.name+' '+i++;result.clip.name=name;
   player.clear();target.clips.push(result.clip);player.bind(target);out.textContent=result.mapped+' os transférés · '+name+' · sélectionner dans la Timeline.';notify('Clip transféré en mémoire.');
  }catch(error){out.textContent='Retargeting refusé : '+error.message;}};
- return {clear};
+ const batch=document.createElement('input');batch.type='file';batch.accept='.fbx,.glb';batch.multiple=true;batch.setAttribute('aria-label','Bibliothèque Mixamo · fichiers');panel.append(batch);
+ const run=document.createElement('button');run.type='button';run.textContent='Retargeting par lots';run.disabled=true;panel.append(run);
+ const search=document.createElement('input');search.placeholder='Rechercher une animation';search.setAttribute('aria-label','Rechercher une animation');panel.append(search);
+ const list=document.createElement('ul');panel.append(list);
+ let files=[],busy=false;
+ function render(){list.replaceChildren();for(const f of files.filter(f=>f.name.toLowerCase().includes(search.value.toLowerCase()))){const li=document.createElement('li');li.textContent=f.name;list.append(li);}run.disabled=busy||!files.length||!getTarget();}
+ batch.onchange=()=>{files=Array.from(batch.files||[]);batch.value='';if(files.length>150||files.reduce((n,f)=>n+f.size,0)>512*1024*1024){files=[];out.textContent='Limite : 150 fichiers et 512 Mo par lot.';}render();};
+ search.oninput=render;
+ run.onclick=async()=>{const target=getTarget();if(!target||busy)return;const ticket=epoch,selected=files.slice(),errors=[],pending=[];busy=true;render();try{
+  for(const file of selected){if(ticket!==epoch||getTarget()!==target)return;let rig;
+   try{rig=await readImportedRig(file);if(ticket!==epoch||getTarget()!==target)return;
+    if(!rig.clips.length)throw Error('Aucun clip');
+    for(const clip of rig.clips){try{if(pending.length>=256)throw Error('Limite de 256 clips');const result=retargetRotationClip(rig,target,clip);const base=file.name.replace(/\\.[^.]+$/,'')+' · '+result.clip.name;let name=base,i=2;while([...target.clips,...pending].some(c=>c.name===name))name=base+' '+i++;result.clip.name=name;pending.push(result.clip);}catch(e){errors.push(file.name+' / '+clip.name+': '+e.message);}}
+   }catch(e){errors.push(file.name+': '+e.message);}finally{if(rig)disposeImportedRig(rig.root);}
+   await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  if(ticket!==epoch||getTarget()!==target)return;
+  if(pending.length){player.clear();target.clips.push(...pending);player.bind(target);}
+  out.textContent=pending.length+' clips transférés · '+errors.length+' erreurs. '+errors.join(' | ');notify(pending.length+' clips transférés en mémoire.');
+ }finally{busy=false;render();}};
+ return {clear(){clear();files=[];render();}};
 }
 
  // Caller stops preview before exporting. Original hierarchy and bind matrices
