@@ -64,6 +64,7 @@ export function retargetRotationClip(source,target,clip,{fps=30,motion='rotation
     const delta=a.local.clone().invert().multiply(q);
     const result=b.local.clone().multiply(basis.clone().multiply(delta).multiply(basis.clone().invert())).normalize();
     if(!finiteQuaternion(result))throw Error('Rotation transférée invalide.');
+    if(pair.values.length&&result.dot(new THREE.Quaternion().fromArray(pair.values,pair.values.length-4))<0)result.set(-result.x,-result.y,-result.z,-result.w);
     pair.values.push(...result.toArray());
    }
   }
@@ -130,7 +131,7 @@ export function correctFootSlide(rig,clip,times){
 export function bakeHandIK(rig,clip,{side='left',goal,upperLimit=45,lowerLimit=60,fps=30}={}){
  if(!['left','right'].includes(side)||!Array.isArray(goal)||goal.length!==3||!goal.every(Number.isFinite)||!Number.isFinite(clip?.duration)||clip.duration<=0||clip.duration>60||!Number.isInteger(fps)||fps<1||fps>60||![upperLimit,lowerLimit].every(n=>Number.isFinite(n)&&n>=0&&n<=180))throw Error('Paramètres IK invalides.');
  const map=mapHumanoidBones(rig.bones),root=rig.root,upper=map.get(side+'arm'),lower=map.get(side+'forearm'),hand=map.get(side+'hand');
- if(lower.parent!==upper||hand.parent!==lower)throw Error('Chaîne directe bras/avant-bras/main requise.');
+ if(!upper||!lower||!hand||lower.parent!==upper||hand.parent!==lower)throw Error('Chaîne directe bras/avant-bras/main requise.');
  const saved=[];root.traverse(o=>saved.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]));
  const mixer=new THREE.AnimationMixer(root),times=[],values=[[],[],[]],joints=[upper,lower,hand];
  const pos=o=>o.getWorldPosition(new THREE.Vector3());
