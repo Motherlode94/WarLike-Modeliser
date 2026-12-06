@@ -25,7 +25,7 @@ try{
      if(!/arissa\.fbx$/i.test(name)&&!rig.clips.some(c=>c.duration>0&&c.tracks.length))throw Error('Animation missing');
      const clip=rig.clips.find(c=>c.duration>0&&c.tracks.length);
      if(clip){const mixer=new THREE.AnimationMixer(rig.root);mixer.clipAction(clip).play();mixer.setTime(clip.duration*.5);rig.root.updateMatrixWorld(true);if(rig.bones.some(b=>!b.matrixWorld.elements.every(Number.isFinite)))throw Error('Non-finite sampled bone');mixer.stopAllAction();mixer.uncacheRoot(rig.root);}
-     const {retargetRotationClip,mapHumanoidBones}=await import('./imported-retarget.js');
+     const {retargetRotationClip,mapHumanoidBones,bakeHandIK}=await import('./imported-retarget.js');
      const report={bones:rig.bones.length,skins:rig.skins.length,clips:rig.clips.length,sampled:Boolean(clip),retargeted:0,roundtrip:false};
      if(!clip)return {...report,referenceOnly:true};
      target=await readImportedRig(new File([Uint8Array.from(atob(targetData),c=>c.charCodeAt(0))],targetName));
@@ -40,6 +40,18 @@ try{
        target.clips.push(transferred.clip);report.retargeted++;
       }
      }
+     // Structural IK gate; contact quality and anatomical plausibility require visual review.
+     const sourceClip=rig.clips.find(c=>c.duration>0&&c.tracks.length);
+     const foot=retargetRotationClip(rig,target,sourceClip,{motion:'in-place',footLock:true}).clip;
+     foot.name='cert-foot-lock';target.clips.push(foot);report.retargeted++;
+     const hand=mapHumanoidBones(target.bones).get('lefthand');
+     target.root.updateMatrixWorld(true);
+     const goal=target.root.worldToLocal(hand.getWorldPosition(new THREE.Vector3())).toArray();
+     const corrected=bakeHandIK(target,foot,{side:'left',goal});
+     if(!Number.isFinite(corrected.maxError))throw Error('Non-finite hand IK residual');
+     corrected.clip.name='cert-hand-ik';target.clips.push(corrected.clip);report.retargeted++;
+     report.handIKResidual=corrected.maxError;
+     for(const c of target.clips.slice(original))if(c.tracks.some(t=>!Array.from(t.values).every(Number.isFinite)))throw Error('Invalid generated tracks');
      const raw=await exportImportedRig(target);
      reopened=await readImportedRig(new File([raw],'certification.glb'));
      if(reopened.clips.length!==original+report.retargeted||reopened.skins.length!==target.skins.length)throw Error('Roundtrip count mismatch');
