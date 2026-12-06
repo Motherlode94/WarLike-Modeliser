@@ -38,8 +38,9 @@ export function mountImportedRig({scene,camera,orbit,notify,setSpace}){
  const panel=document.createElement('details');panel.innerHTML='<summary>Armature importée · Inspection</summary><label>FBX / GLB<input type="file" accept=".fbx,.glb"></label><label>Os<select></select></label><output role="status"></output><button type="button">Fermer le modèle importé</button><p>Session de prévisualisation uniquement : non incluse dans le projet éditable ou son export.</p>';
  document.getElementById('nativeModelTools').append(panel);
  const input=panel.querySelector('input'),select=panel.querySelector('select'),out=panel.querySelector('output');
+ const player=mountImportedClipPlayer(panel);
  let active=null,helper=null,serial=0;
- function clear(){serial++;if(helper){helper.removeFromParent();helper.geometry.dispose();helper.material.dispose();helper=null;}if(active){disposeImportedRig(active.root);active=null;}select.replaceChildren();out.textContent='Aucun modèle importé.';}
+ function clear(){serial++;player.clear();if(helper){helper.removeFromParent();helper.geometry.dispose();helper.material.dispose();helper=null;}if(active){disposeImportedRig(active.root);active=null;}select.replaceChildren();out.textContent='Aucun modèle importé.';}
  function fields(){const bone=active?.bones[Number(select.value)];if(!bone)return;const pos=bone.position.toArray().map(n=>n.toFixed(3));out.textContent=active.bones.length+' os · '+active.skins.length+' skins · '+active.clips.length+' clips · Parent : '+(bone.parent?.name||'racine')+' · Position locale : '+pos.join(', ');}
  select.onchange=fields;panel.querySelector('button').onclick=clear;
  input.onchange=async()=>{
@@ -47,11 +48,33 @@ export function mountImportedRig({scene,camera,orbit,notify,setSpace}){
   try{
    const next=await readImportedRig(file);
    if(request!==serial){disposeImportedRig(next.root);return;}
-   clear();active=next;setSpace('3d');scene.add(next.root);helper=new THREE.SkeletonHelper(next.root);scene.add(helper);
+   clear();active=next;setSpace('3d');scene.add(next.root);player.bind(next);helper=new THREE.SkeletonHelper(next.root);scene.add(helper);
    next.bones.forEach((b,i)=>select.add(new Option(b.name||'Bone '+i,String(i))));
    const box=new THREE.Box3().setFromObject(next.root);if(!box.isEmpty()){const center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()).length();if(Number.isFinite(size)&&size>0){orbit.target.copy(center);camera.position.copy(center).add(new THREE.Vector3(size,size*.5,size));camera.near=Math.max(.001,size/10000);camera.far=Math.max(100,size*10);camera.updateProjectionMatrix();orbit.update();}}
    fields();notify('Armature importée en inspection : '+next.bones.length+' os.');
   }catch(error){if(request===serial)notify('Import armature : '+error.message);}
  };
- return {clear,setVisible(value){if(active)active.root.visible=value;if(helper)helper.visible=value;}};
+ return {clear,setVisible(value){if(!value)player.pause();if(active)active.root.visible=value;if(helper)helper.visible=value;}};
+}
+
+ // Imported clip playback is isolated from the editable model and its timeline.
+export function mountImportedClipPlayer(host){
+ const panel=document.createElement('details');panel.innerHTML='<summary>Animations importées · Timeline</summary><label>Clip<select aria-label="Clip importé"></select></label><div class="tools"><button type="button">Lire</button><button type="button">Arrêter</button></div><label>Temps (s)<input type="range" min="0" max="0" step="0.001" value="0" aria-label="Temps du clip importé"></label><output role="status"></output><label>Vitesse<select aria-label="Vitesse du clip importé"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><label><input type="checkbox" checked> Boucle</label>';
+ host.append(panel);
+ const [clips,speed]=panel.querySelectorAll('select'),[play,stop]=panel.querySelectorAll('button'),slider=panel.querySelector('input[type=range]'),loop=panel.querySelector('input[type=checkbox]'),status=panel.querySelector('output');
+ let current=null,mixer=null,action=null,duration=0,running=false,frame=0,last=0;
+ function pause(){running=false;cancelAnimationFrame(frame);frame=0;play.textContent='Lire';}
+ function resetAction(){pause();if(mixer){mixer.stopAllAction();mixer.uncacheRoot(current.root);}action=null;mixer=null;duration=0;slider.value='0';slider.max='0';}
+ function refresh(){slider.value=String(Math.min(duration,Math.max(0,action?.time||0)));status.textContent=Number(slider.value).toFixed(2)+' / '+duration.toFixed(2)+' s';}
+ function controls(){const disabled=!action;play.disabled=disabled;stop.disabled=disabled;slider.disabled=disabled;speed.disabled=disabled;loop.disabled=disabled;clips.disabled=!clips.options.length;}
+ function configureLoop(){if(action){action.setLoop(loop.checked?THREE.LoopRepeat:THREE.LoopOnce,loop.checked?Infinity:1);action.clampWhenFinished=true;}}
+ function selectClip(){resetAction();const clip=current?.clips[Number(clips.value)];if(clip&&Number.isFinite(clip.duration)&&clip.duration>0&&clip.tracks.length){mixer=new THREE.AnimationMixer(current.root);action=mixer.clipAction(clip);duration=clip.duration;slider.max=String(duration);configureLoop();action.play();mixer.update(0);}controls();refresh();}
+ function tick(now){if(!running||!action)return;mixer.update(Math.min(.1,Math.max(0,(now-last)/1000))*Number(speed.value));last=now;refresh();if(!loop.checked&&action.paused){pause();return;}frame=requestAnimationFrame(tick);}
+ clips.onchange=selectClip;loop.onchange=configureLoop;
+ play.onclick=()=>{if(!action)return;if(running){pause();return;}if(action.paused){action.reset().play();configureLoop();mixer.update(0);}running=true;play.textContent='Pause';last=performance.now();frame=requestAnimationFrame(tick);};
+ stop.onclick=()=>{if(!action)return;pause();action.reset().play();configureLoop();mixer.update(0);refresh();};
+ slider.oninput=()=>{if(!action)return;const t=Math.min(duration,Math.max(0,Number(slider.value)));pause();action.reset().play();action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;mixer.setTime(t);configureLoop();refresh();};
+ function clear(){resetAction();current=null;clips.replaceChildren();controls();refresh();}
+ function bind(rig){clear();current=rig;rig.clips.forEach((clip,i)=>{if(Number.isFinite(clip.duration)&&clip.duration>0&&clip.tracks.length)clips.add(new Option((clip.name||'Clip '+(i+1))+' · '+clip.duration.toFixed(2)+' s',String(i)));});if(clips.options.length)selectClip();else{controls();status.textContent='Aucun clip exploitable.';}}
+ clear();return {bind,clear,pause};
 }
