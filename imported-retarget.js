@@ -23,7 +23,7 @@ export function captureRetargetRest(rig){
  rig.root.updateMatrixWorld(true);
  return new Map(rig.bones.map(b=>[b.uuid,{local:b.quaternion.clone(),world:b.getWorldQuaternion(new THREE.Quaternion()),position:b.position.clone(),worldPosition:b.getWorldPosition(new THREE.Vector3()),parentMatrix:b.parent?.matrixWorld.clone()||new THREE.Matrix4()}]));
 }
-export function retargetRotationClip(source,target,clip,{fps=30,motion='rotation',scale='auto'}={}){
+export function retargetRotationClip(source,target,clip,{fps=30,motion='rotation',scale='auto',footLock=false}={}){
  if(!clip||!Number.isFinite(clip.duration)||clip.duration<=0||clip.duration>60||!Number.isInteger(fps)||fps<1||fps>60)throw Error('Clip ou fréquence invalide (60 s maximum).');
  const from=mapHumanoidBones(source.bones),to=mapHumanoidBones(target.bones);
  if(!target.skins.length)throw Error('Personnage cible skinné requis.');
@@ -69,10 +69,57 @@ export function retargetRotationClip(source,target,clip,{fps=30,motion='rotation
   }
   const tracks=pairs.map(p=>new THREE.QuaternionKeyframeTrack(p.target.uuid+'.quaternion',times,p.values));
   if(motion!=='rotation')tracks.push(new THREE.VectorKeyframeTrack(th.uuid+'.position',times,positions));
-  return {clip:new THREE.AnimationClip((clip.name||'Animation')+' · retarget'+(motion==='rotation'?'':' · '+motion),clip.duration,tracks),mapped:pairs.length};
+  const output=new THREE.AnimationClip((clip.name||'Animation')+' · retarget'+(motion==='rotation'?'':' · '+motion),clip.duration,tracks);
+  return {clip:footLock?correctFootSlide(target,output,times):output,mapped:pairs.length};
  }finally{
   mixer.stopAllAction();mixer.uncacheRoot(source.root);
   for(const [o,p,q,s] of saved){o.position.copy(p);o.quaternion.copy(q);o.scale.copy(s);}
   source.root.updateMatrixWorld(true);
  }
+}
+
+ 
+// Offline, optional contact heuristic: bake two-joint CCD corrections into a new clip.
+export function correctFootSlide(rig,clip,times){
+ const map=mapHumanoidBones(rig.bones),root=rig.root;
+ const saved=[];root.traverse(o=>saved.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]));
+ const chains=['left','right'].map(side=>({upper:map.get(side+'upleg'),lower:map.get(side+'leg'),foot:map.get(side+'foot'),samples:[],anchor:null,values:[[],[],[]]}));
+ const mixer=new THREE.AnimationMixer(root);
+ const pos=o=>o.getWorldPosition(new THREE.Vector3());
+ const height=rig.rest.get(map.get('head').uuid).worldPosition.distanceTo(rig.rest.get(map.get('leftfoot').uuid).worldPosition);
+ if(!Number.isFinite(height)||height<1e-8)throw Error('Taille humanoïde invalide.');
+ const action=mixer.clipAction(clip);action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.play();
+ function sample(t){action.reset().play();mixer.setTime(t);root.updateMatrixWorld(true);}
+ function rotateToward(joint,end,goal){
+  const origin=pos(joint),a=pos(end).sub(origin),b=goal.clone().sub(origin);
+  if(a.lengthSq()<1e-16||b.lengthSq()<1e-16)return;
+  const delta=new THREE.Quaternion().setFromUnitVectors(a.normalize(),b.normalize());
+  const parent=joint.parent?.getWorldQuaternion(new THREE.Quaternion())||new THREE.Quaternion();
+  joint.quaternion.premultiply(parent.clone().invert().multiply(delta).multiply(parent)).normalize();root.updateMatrixWorld(true);
+ }
+ try{
+  for(const t of times){sample(t);for(const c of chains)c.samples.push(pos(c.foot));}
+  for(const c of chains)c.floor=Math.min(...c.samples.map(p=>p.y));
+  for(let i=0;i<times.length;i++){
+   sample(times[i]);
+   for(const c of chains){
+    const p=c.samples[i],prev=c.samples[Math.max(0,i-1)],dt=i?times[i]-times[i-1]:1/30;
+    const contact=p.y-c.floor<height*.035&&Math.abs(p.y-prev.y)/dt<height*.12&&p.distanceTo(prev)/dt<height*.35;
+    if(!contact)c.anchor=null;
+    else if(!c.anchor)c.anchor=p.clone();
+    if(c.anchor){
+     const goal=c.anchor.clone(),shift=goal.clone().sub(pos(c.foot));
+     // Bound correction to avoid severe contortions on misclassified contacts.
+     if(shift.length()>height*.08)goal.copy(pos(c.foot)).add(shift.setLength(height*.08));
+     const orientation=c.foot.getWorldQuaternion(new THREE.Quaternion());
+     for(let k=0;k<8;k++){rotateToward(c.lower,c.foot,goal);rotateToward(c.upper,c.foot,goal);}
+     const parent=c.foot.parent?.getWorldQuaternion(new THREE.Quaternion())||new THREE.Quaternion();
+     c.foot.quaternion.copy(parent.invert().multiply(orientation)).normalize();
+    }
+    [c.upper,c.lower,c.foot].forEach((bone,j)=>{if(!finiteQuaternion(bone.quaternion))throw Error('IK non finie');const q=bone.quaternion.clone(),v=c.values[j];if(v.length&&q.dot(new THREE.Quaternion().fromArray(v,v.length-4))<0)q.set(-q.x,-q.y,-q.z,-q.w);v.push(...q.toArray());});
+   }
+  }
+  const replacements=new Map();for(const c of chains)[c.upper,c.lower,c.foot].forEach((bone,j)=>replacements.set(bone.uuid+'.quaternion',new THREE.QuaternionKeyframeTrack(bone.uuid+'.quaternion',times,c.values[j])));
+  return new THREE.AnimationClip(clip.name+' · Foot Lock',clip.duration,[...clip.tracks.filter(t=>!replacements.has(t.name)),...replacements.values()]);
+ }finally{mixer.stopAllAction();mixer.uncacheRoot(root);for(const [o,p,q,z] of saved){o.position.copy(p);o.quaternion.copy(q);o.scale.copy(z);}root.updateMatrixWorld(true);}
 }
