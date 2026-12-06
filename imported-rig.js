@@ -1,5 +1,5 @@
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
-import {captureRetargetRest,retargetRotationClip} from './imported-retarget.js';
+import {captureRetargetRest,retargetRotationClip,mapHumanoidBones} from './imported-retarget.js';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
@@ -44,7 +44,8 @@ export function mountImportedRig({scene,camera,orbit,notify,setSpace}){
  const player=mountImportedClipPlayer(panel);
  const retarget=mountRetargetPanel(panel,{getTarget:()=>active,player,notify});
  let active=null,helper=null,serial=0;
- function clear(){serial++;exportButton.disabled=true;retarget.clear();player.clear();if(helper){helper.removeFromParent();helper.geometry.dispose();helper.material.dispose();helper=null;}if(active){disposeImportedRig(active.root);active=null;}select.replaceChildren();out.textContent='Aucun modèle importé.';}
+ const sockets=mountAccessorySockets(panel,()=>active,notify);
+ function clear(){serial++;exportButton.disabled=true;retarget.clear();sockets.clear();player.clear();if(helper){helper.removeFromParent();helper.geometry.dispose();helper.material.dispose();helper=null;}if(active){disposeImportedRig(active.root);active=null;}select.replaceChildren();out.textContent='Aucun modèle importé.';}
  function fields(){const bone=active?.bones[Number(select.value)];if(!bone)return;const pos=bone.position.toArray().map(n=>n.toFixed(3));out.textContent=active.bones.length+' os · '+active.skins.length+' skins · '+active.clips.length+' clips · Parent : '+(bone.parent?.name||'racine')+' · Position locale : '+pos.join(', ');}
  select.onchange=fields;panel.querySelector('button').onclick=clear;
  exportButton.onclick=async()=>{const rig=active;if(!rig)return;exportButton.disabled=true;player.clear();try{const raw=await exportImportedRig(rig);if(active!==rig)return;const url=URL.createObjectURL(new Blob([raw],{type:'model/gltf-binary'})),a=document.createElement('a');a.href=url;a.download='warlike-character.glb';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);notify('GLB exporté avec armature et clips.');}catch(e){notify('Export : '+e.message)}finally{if(active===rig){player.bind(rig);exportButton.disabled=false;}}};
@@ -56,7 +57,7 @@ export function mountImportedRig({scene,camera,orbit,notify,setSpace}){
    clear();active=next;exportButton.disabled=false;setSpace('3d');scene.add(next.root);player.bind(next);helper=new THREE.SkeletonHelper(next.root);scene.add(helper);
    next.bones.forEach((b,i)=>select.add(new Option(b.name||'Bone '+i,String(i))));
    const box=new THREE.Box3().setFromObject(next.root);if(!box.isEmpty()){const center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()).length();if(Number.isFinite(size)&&size>0){orbit.target.copy(center);camera.position.copy(center).add(new THREE.Vector3(size,size*.5,size));camera.near=Math.max(.001,size/10000);camera.far=Math.max(100,size*10);camera.updateProjectionMatrix();orbit.update();}}
-   fields();notify('Armature importée en inspection : '+next.bones.length+' os.');
+   sockets.bind(next);fields();notify('Armature importée en inspection : '+next.bones.length+' os.');
   }catch(error){if(request===serial)notify('Import armature : '+error.message);}
  };
  return {clear,setVisible(value){if(!value)player.pause();if(active)active.root.visible=value;if(helper)helper.visible=value;}};
@@ -143,4 +144,18 @@ export async function exportImportedRig(rig){
  const doc=JSON.parse(new TextDecoder().decode(raw.slice(20,20+v.getUint32(12,true))));
  if(!doc.skins?.length||!doc.meshes?.length||(doc.animations?.length||0)!==clips.length||doc.buffers?.some(b=>b.uri)||doc.images?.some(b=>b.uri))throw Error('Export incomplet : skins, clips ou ressources manquants.');
  return raw;
+}
+
+ 
+// Generic attachment nodes follow animated bones and are exported as GLB extras.
+function mountAccessorySockets(host,getRig,notify){
+ const panel=document.createElement('details');panel.innerHTML='<summary>Accessoires · Sockets</summary><label>Os<select aria-label="Os socket"></select></label><label>Nom<input maxlength="80" value="Accessory"></label><label>Position locale X Y Z<input value="0,0,0"></label><label>Rotation locale XYZ (degrés)<input value="0,0,0"></label><button type="button">Créer socket</button><ul></ul><output role="status"></output>';host.append(panel);
+ const bones=panel.querySelector('select'),[name,position,rotation]=panel.querySelectorAll('input'),create=panel.querySelector('button'),list=panel.querySelector('ul'),out=panel.querySelector('output');
+ let nodes=[];
+ function vec(text){const v=text.split(',').map(Number);if(v.length!==3||text.split(',').some(x=>!x.trim())||!v.every(Number.isFinite)||v.some(x=>Math.abs(x)>1e5))throw Error('Trois valeurs numériques requises.');return v;}
+ function render(){list.replaceChildren();for(const node of nodes){const li=document.createElement('li');li.textContent=node.name+' · '+node.parent.name+' ';const del=document.createElement('button');del.type='button';del.textContent='Supprimer';del.onclick=()=>{node.removeFromParent();nodes=nodes.filter(n=>n!==node);render();};li.append(del);list.append(li);}create.disabled=!bones.options.length;}
+ function clear(){nodes=[];bones.replaceChildren();out.textContent='';render();}
+ function bind(rig){clear();rig.bones.forEach((b,i)=>bones.add(new Option(b.name||'Bone '+i,String(i))));try{const hands=mapHumanoidBones(rig.bones);bones.value=String(rig.bones.indexOf(hands.get('righthand')));}catch{}rig.root.traverse(o=>{if(o.userData?.warlikeSocket===true&&o.parent?.isBone)nodes.push(o);});render();}
+ create.onclick=()=>{try{const rig=getRig(),bone=rig?.bones[Number(bones.value)];if(!bone)throw Error('Os absent.');const label=name.value.trim();if(!label||nodes.some(n=>n.name===label))throw Error('Nom vide ou déjà utilisé.');if(nodes.length>=64)throw Error('64 sockets maximum.');const p=vec(position.value),q=vec(rotation.value).map(x=>x*Math.PI/180);const node=new THREE.Object3D();node.name=label;node.userData.warlikeSocket=true;node.position.set(...p);node.rotation.set(...q);bone.add(node);nodes.push(node);render();out.textContent='Socket créé : '+label;notify(out.textContent);}catch(e){out.textContent=e.message;}};
+ clear();return {clear,bind};
 }
