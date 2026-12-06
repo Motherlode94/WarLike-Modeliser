@@ -1,9 +1,10 @@
+import {validateTopologyInput,validateTopologyOutput} from './mesh-operation-guard.js';
 import * as THREE from 'three';
 // Follow opposite edges across pairs of triangles forming nearly coplanar quads.
 // Refuse ambiguous pairings instead of cutting arbitrary triangles.
 export function cutQuadStrip(g,edge,fraction=.5){
  if(!g.index||edge.length!==2||edge[0]===edge[1]||!Number.isFinite(fraction)||fraction<=.01||fraction>=.99)throw Error('Arête indexée et fraction valide requises.');
- const p=g.attributes.position,u=g.attributes.uv,idx=Array.from(g.index.array),tris=[],edges=new Map(),key=(a,b)=>a<b?a+':'+b:b+':'+a;
+ const p=g.attributes.position,u=g.attributes.uv,idx=validateTopologyInput(g),tris=[],edges=new Map(),key=(a,b)=>a<b?a+':'+b:b+':'+a;
  if(edge.some(i=>!Number.isInteger(i)||i<0||i>=p.count))throw Error('Sommet invalide.');
  const v=i=>new THREE.Vector3().fromBufferAttribute(p,i);
  for(let i=0;i<idx.length;i+=3){const t=idx.slice(i,i+3),id=tris.length;tris.push(t);for(let j=0;j<3;j++){const k=key(t[j],t[(j+1)%3]);if(!edges.has(k))edges.set(k,[]);edges.get(k).push(id)}}
@@ -20,5 +21,6 @@ export function cutQuadStrip(g,edge,fraction=.5){
  if(!visited.size)throw Error('Aucun quadrilatère rectangulaire non ambigu trouvé.');
  const used=new Set(),out=[];for(const [q,s] of visited){q.fs.forEach(f=>used.add(f));const [a,b,c,d]=s.ring,x=cuts.get(s.entry).index,y=cuts.get(s.exit).index;out.push(a,x,y,a,y,d,x,b,c,x,c,y)}
  for(let i=0;i<tris.length;i++){if(used.has(i))continue;const t=tris[i],ring=[];for(let j=0;j<3;j++){ring.push(t[j]);const k=key(t[j],t[(j+1)%3]);if(cuts.has(k))ring.push(cuts.get(k).index)}if(ring.length===3){out.push(...t);continue}const n=pos.length/3,center=v(t[0]).add(v(t[1])).add(v(t[2])).multiplyScalar(1/3);pos.push(...center.toArray());if(u){const st=new THREE.Vector2();for(const x of t)st.add(new THREE.Vector2().fromBufferAttribute(u,x));uv.push(...st.multiplyScalar(1/3).toArray())}for(let j=0;j<ring.length;j++)out.push(n,ring[j],ring[(j+1)%ring.length])}
+ validateTopologyOutput(pos,uv,out);
  const next=new THREE.BufferGeometry();next.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));if(uv)next.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));next.setIndex(out);next.computeVertexNormals();next.computeBoundingBox();next.computeBoundingSphere();return {geometry:next,count:visited.size};
 }
