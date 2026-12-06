@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
 import {OBJLoader} from 'three/addons/loaders/OBJLoader.js';
 import {STLLoader} from 'three/addons/loaders/STLLoader.js';
 import {OBJExporter} from 'three/addons/exporters/OBJExporter.js';
@@ -24,6 +25,11 @@ export async function readModel(file){
    const n=view.getUint32(12,true);if(n>data.byteLength-20||view.getUint32(16,true)!==0x4e4f534a)throw Error('Bloc JSON GLB invalide.');
    const doc=JSON.parse(new TextDecoder().decode(data.slice(20,20+n)));if(doc.buffers?.some(x=>x.uri)||doc.images?.some(x=>x.uri)||doc.skins?.length||doc.animations?.length)throw Error('GLB externe, animé ou skinné non pris en charge.');
    root=(await new GLTFLoader().parseAsync(data,'')).scene;
+  }else if(ext==='fbx'){
+   // Prevent local imports from fetching external texture resources.
+   const manager=new THREE.LoadingManager();manager.setURLModifier(url=>{if(/^(data:|blob:)/i.test(url))return url;throw Error('Ressource FBX externe non prise en charge.');});
+   root=new FBXLoader(manager).parse(data,'');
+   if(root.animations?.length)throw Error('FBX animé : import rig/animation prévu dans MD.04–06.');
   }else if(ext==='obj')root=new OBJLoader().parse(new TextDecoder().decode(data));
   else if(ext==='stl')root=new THREE.Mesh(new STLLoader().parse(data),new THREE.MeshStandardMaterial());
   else throw Error('Format non pris en charge.');
