@@ -47,3 +47,11 @@ python bridge/blender_bridge.py --blender "C:\Program Files\Blender Foundation\B
 Si Blender est dans PATH, `python bridge/blender_bridge.py diagnose` suffit. La variable WARLIKE_BLENDER permet aussi de définir le chemin. Le diagnostic JSON indique la version et les capacités effectivement disponibles. MD.01 ne convertit pas encore les fichiers et n'est pas relié à l'interface Web. Aucun code ni binaire Blender n'est distribué avec le bridge.
 
 Tests : `python -m unittest discover -s tests -p "test_blender_bridge.py"`.
+
+### MD.03 — Conversion privée des packs FBX
+
+```powershell
+python bridge/blender_bridge.py convert-packs --output "$HOME/WarLikePrivate/converted" --archive "Pro Rifle Pack.zip" --archive "Shooter Pack.zip" --archive "Pro Sword and Shield Pack.zip" --archive "Magic Locomotion Pack.zip"
+```
+
+Utiliser les chemins réels des archives et une destination nouvelle hors dépôt. Le convertisseur utilise Blender en arrière-plan avec conservation des actions, des armatures et des skins, puis vérifie la structure GLB et la présence de clips de durée positive. Les références Arissa doivent contenir un skin. Le rapport documente les fichiers convertis, les erreurs, les index de clips et les empreintes SHA-256. Aucune publication automatique. La commande ne certifie pas le retargeting ni l'import dans l'éditeur Web. Les tests de bridge simulent Blender ; les quatre packs réels restent à convertir sur une installation compatible.
