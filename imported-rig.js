@@ -1,3 +1,4 @@
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {captureRetargetRest,retargetRotationClip} from './imported-retarget.js';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -39,18 +40,20 @@ export function mountImportedRig({scene,camera,orbit,notify,setSpace}){
  const panel=document.createElement('details');panel.innerHTML='<summary>Armature importée · Inspection</summary><label>FBX / GLB<input type="file" accept=".fbx,.glb"></label><label>Os<select></select></label><output role="status"></output><button type="button">Fermer le modèle importé</button><p>Session de prévisualisation uniquement : non incluse dans le projet éditable ou son export.</p>';
  document.getElementById('nativeModelTools').append(panel);
  const input=panel.querySelector('input'),select=panel.querySelector('select'),out=panel.querySelector('output');
+ const exportButton=document.createElement('button');exportButton.type='button';exportButton.textContent='Exporter armature et clips GLB';exportButton.disabled=true;panel.append(exportButton);
  const player=mountImportedClipPlayer(panel);
  const retarget=mountRetargetPanel(panel,{getTarget:()=>active,player,notify});
  let active=null,helper=null,serial=0;
- function clear(){serial++;retarget.clear();player.clear();if(helper){helper.removeFromParent();helper.geometry.dispose();helper.material.dispose();helper=null;}if(active){disposeImportedRig(active.root);active=null;}select.replaceChildren();out.textContent='Aucun modèle importé.';}
+ function clear(){serial++;exportButton.disabled=true;retarget.clear();player.clear();if(helper){helper.removeFromParent();helper.geometry.dispose();helper.material.dispose();helper=null;}if(active){disposeImportedRig(active.root);active=null;}select.replaceChildren();out.textContent='Aucun modèle importé.';}
  function fields(){const bone=active?.bones[Number(select.value)];if(!bone)return;const pos=bone.position.toArray().map(n=>n.toFixed(3));out.textContent=active.bones.length+' os · '+active.skins.length+' skins · '+active.clips.length+' clips · Parent : '+(bone.parent?.name||'racine')+' · Position locale : '+pos.join(', ');}
  select.onchange=fields;panel.querySelector('button').onclick=clear;
+ exportButton.onclick=async()=>{const rig=active;if(!rig)return;exportButton.disabled=true;player.clear();try{const raw=await exportImportedRig(rig);if(active!==rig)return;const url=URL.createObjectURL(new Blob([raw],{type:'model/gltf-binary'})),a=document.createElement('a');a.href=url;a.download='warlike-character.glb';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);notify('GLB exporté avec armature et clips.');}catch(e){notify('Export : '+e.message)}finally{if(active===rig){player.bind(rig);exportButton.disabled=false;}}};
  input.onchange=async()=>{
   const file=input.files?.[0];input.value='';if(!file)return;const request=++serial;
   try{
    const next=await readImportedRig(file);
    if(request!==serial){disposeImportedRig(next.root);return;}
-   clear();active=next;setSpace('3d');scene.add(next.root);player.bind(next);helper=new THREE.SkeletonHelper(next.root);scene.add(helper);
+   clear();active=next;exportButton.disabled=false;setSpace('3d');scene.add(next.root);player.bind(next);helper=new THREE.SkeletonHelper(next.root);scene.add(helper);
    next.bones.forEach((b,i)=>select.add(new Option(b.name||'Bone '+i,String(i))));
    const box=new THREE.Box3().setFromObject(next.root);if(!box.isEmpty()){const center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()).length();if(Number.isFinite(size)&&size>0){orbit.target.copy(center);camera.position.copy(center).add(new THREE.Vector3(size,size*.5,size));camera.near=Math.max(.001,size/10000);camera.far=Math.max(100,size*10);camera.updateProjectionMatrix();orbit.update();}}
    fields();notify('Armature importée en inspection : '+next.bones.length+' os.');
@@ -95,4 +98,18 @@ function mountRetargetPanel(host,{getTarget,player,notify}){
   player.clear();target.clips.push(result.clip);player.bind(target);out.textContent=result.mapped+' os transférés · '+name+' · sélectionner dans la Timeline.';notify('Clip transféré en mémoire.');
  }catch(error){out.textContent='Retargeting refusé : '+error.message;}};
  return {clear};
+}
+
+ // Caller stops preview before exporting. Original hierarchy and bind matrices
+ // are preserved; skeleton helpers and unrelated workspace objects are excluded.
+export async function exportImportedRig(rig){
+ if(!rig?.root||!rig.skins?.length)throw Error('Personnage skinné requis.');
+ const clips=rig.clips||[];
+ if(clips.some(c=>!Number.isFinite(c.duration)||c.duration<=0||!c.tracks.length))throw Error('Clip invalide.');
+ const raw=await new GLTFExporter().parseAsync(rig.root,{binary:true,onlyVisible:false,animations:clips});
+ const v=new DataView(raw);
+ if(raw.byteLength<20||v.getUint32(0,true)!==0x46546c67||v.getUint32(4,true)!==2||v.getUint32(8,true)!==raw.byteLength||v.getUint32(16,true)!==0x4e4f534a||v.getUint32(12,true)>raw.byteLength-20)throw Error('GLB exporté invalide.');
+ const doc=JSON.parse(new TextDecoder().decode(raw.slice(20,20+v.getUint32(12,true))));
+ if(!doc.skins?.length||!doc.meshes?.length||(doc.animations?.length||0)!==clips.length||doc.buffers?.some(b=>b.uri)||doc.images?.some(b=>b.uri))throw Error('Export incomplet : skins, clips ou ressources manquants.');
+ return raw;
 }
