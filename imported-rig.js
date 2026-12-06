@@ -153,9 +153,36 @@ function mountAccessorySockets(host,getRig,notify){
  const bones=panel.querySelector('select'),[name,position,rotation]=panel.querySelectorAll('input'),create=panel.querySelector('button'),list=panel.querySelector('ul'),out=panel.querySelector('output');
  let nodes=[];
  function vec(text){const v=text.split(',').map(Number);if(v.length!==3||text.split(',').some(x=>!x.trim())||!v.every(Number.isFinite)||v.some(x=>Math.abs(x)>1e5))throw Error('Trois valeurs numériques requises.');return v;}
- function render(){list.replaceChildren();for(const node of nodes){const li=document.createElement('li');li.textContent=node.name+' · '+node.parent.name+' ';const del=document.createElement('button');del.type='button';del.textContent='Supprimer';del.onclick=()=>{node.removeFromParent();nodes=nodes.filter(n=>n!==node);render();};li.append(del);list.append(li);}create.disabled=!bones.options.length;}
- function clear(){nodes=[];bones.replaceChildren();out.textContent='';render();}
+ let generation=0;
+ function render(){list.replaceChildren();for(const node of nodes){
+  const li=document.createElement('li');li.textContent=node.name+' · '+node.parent.name+' ';
+  const edit=document.createElement('button');edit.type='button';edit.textContent='Appliquer XYZ';edit.onclick=()=>{try{const p=vec(position.value),q=vec(rotation.value).map(x=>x*Math.PI/180);node.position.set(...p);node.rotation.set(...q);out.textContent='Socket ajusté.';}catch(e){out.textContent=e.message;}};
+  const load=document.createElement('input');load.type='file';load.accept='.glb';load.setAttribute('aria-label','Accessoire GLB '+node.name);
+  load.onchange=async()=>{const file=load.files?.[0];load.value='';if(!file)return;const ticket=generation,rig=getRig();load.disabled=true;let model;
+   try{model=await readStaticAccessory(file);if(ticket!==generation||getRig()!==rig||!nodes.includes(node))return;
+    for(const child of [...node.children])if(child.userData?.warlikeAccessory===true)disposeImportedRig(child);
+    model.userData.warlikeAccessory=true;node.add(model);model=null;out.textContent='Accessoire attaché : '+file.name;notify(out.textContent);
+   }catch(e){if(ticket===generation)out.textContent=e.message;}finally{if(model)disposeImportedRig(model);load.disabled=false;}};
+  const remove=document.createElement('button');remove.type='button';remove.textContent='Retirer accessoire';remove.onclick=()=>{for(const child of [...node.children])if(child.userData?.warlikeAccessory===true)disposeImportedRig(child);};
+  const del=document.createElement('button');del.type='button';del.textContent='Supprimer socket';del.onclick=()=>{disposeImportedRig(node);nodes=nodes.filter(n=>n!==node);render();};li.append(edit,load,remove,del);list.append(li);
+ }create.disabled=!bones.options.length;}
+ function clear(){generation++;nodes=[];bones.replaceChildren();out.textContent='';render();}
  function bind(rig){clear();rig.bones.forEach((b,i)=>bones.add(new Option(b.name||'Bone '+i,String(i))));try{const hands=mapHumanoidBones(rig.bones);bones.value=String(rig.bones.indexOf(hands.get('righthand')));}catch{}rig.root.traverse(o=>{if(o.userData?.warlikeSocket===true&&o.parent?.isBone)nodes.push(o);});render();}
  create.onclick=()=>{try{const rig=getRig(),bone=rig?.bones[Number(bones.value)];if(!bone)throw Error('Os absent.');const label=name.value.trim();if(!label||nodes.some(n=>n.name===label))throw Error('Nom vide ou déjà utilisé.');if(nodes.length>=64)throw Error('64 sockets maximum.');const p=vec(position.value),q=vec(rotation.value).map(x=>x*Math.PI/180);const node=new THREE.Object3D();node.name=label;node.userData.warlikeSocket=true;node.position.set(...p);node.rotation.set(...q);bone.add(node);nodes.push(node);render();out.textContent='Socket créé : '+label;notify(out.textContent);}catch(e){out.textContent=e.message;}};
  clear();return {clear,bind};
+}
+
+ 
+// Static, self-contained GLB accessories only; no external resource requests.
+export async function readStaticAccessory(file){
+ if(!file||!file.name.toLowerCase().endsWith('.glb')||file.size>32*1024*1024)throw Error('Accessoire GLB de 32 Mo maximum requis.');
+ const raw=await file.arrayBuffer(),v=new DataView(raw);
+ if(raw.byteLength<20||v.getUint32(0,true)!==0x46546c67||v.getUint32(4,true)!==2||v.getUint32(8,true)!==raw.byteLength||v.getUint32(16,true)!==0x4e4f534a||v.getUint32(12,true)>raw.byteLength-20)throw Error('GLB v2 invalide.');
+ const doc=JSON.parse(new TextDecoder().decode(raw.slice(20,20+v.getUint32(12,true))));
+ if(doc.buffers?.some(b=>b.uri)||doc.images?.some(b=>b.uri)||doc.skins?.length||doc.animations?.length||!doc.meshes?.length)throw Error('GLB statique autonome requis.');
+ const manager=new THREE.LoadingManager();manager.setURLModifier(url=>{if(/^(blob:|data:)/i.test(url))return url;throw Error('Ressource externe refusée.');});
+ const loaded=await new GLTFLoader(manager).parseAsync(raw,'');
+ let meshes=0;loaded.scene.traverse(o=>{if(o.isMesh)meshes++;});
+ if(!meshes){disposeImportedRig(loaded.scene);throw Error('Accessoire sans mesh.');}
+ return loaded.scene;
 }
