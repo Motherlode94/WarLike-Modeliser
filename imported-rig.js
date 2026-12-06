@@ -1,5 +1,5 @@
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
-import {captureRetargetRest,retargetRotationClip,mapHumanoidBones} from './imported-retarget.js';
+import {captureRetargetRest,retargetRotationClip,mapHumanoidBones,bakeHandIK} from './imported-retarget.js';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
@@ -45,7 +45,8 @@ export function mountImportedRig({scene,camera,orbit,notify,setSpace}){
  const retarget=mountRetargetPanel(panel,{getTarget:()=>active,player,notify});
  let active=null,helper=null,serial=0;
  const sockets=mountAccessorySockets(panel,()=>active,notify);
- function clear(){serial++;exportButton.disabled=true;retarget.clear();sockets.clear();player.clear();if(helper){helper.removeFromParent();helper.geometry.dispose();helper.material.dispose();helper=null;}if(active){disposeImportedRig(active.root);active=null;}select.replaceChildren();out.textContent='Aucun modèle importé.';}
+ const hands=mountHandIK(panel,()=>active,player);
+ function clear(){serial++;exportButton.disabled=true;retarget.clear();sockets.clear();hands.clear();player.clear();if(helper){helper.removeFromParent();helper.geometry.dispose();helper.material.dispose();helper=null;}if(active){disposeImportedRig(active.root);active=null;}select.replaceChildren();out.textContent='Aucun modèle importé.';}
  function fields(){const bone=active?.bones[Number(select.value)];if(!bone)return;const pos=bone.position.toArray().map(n=>n.toFixed(3));out.textContent=active.bones.length+' os · '+active.skins.length+' skins · '+active.clips.length+' clips · Parent : '+(bone.parent?.name||'racine')+' · Position locale : '+pos.join(', ');}
  select.onchange=fields;panel.querySelector('button').onclick=clear;
  exportButton.onclick=async()=>{const rig=active;if(!rig)return;exportButton.disabled=true;player.clear();try{const raw=await exportImportedRig(rig);if(active!==rig)return;const url=URL.createObjectURL(new Blob([raw],{type:'model/gltf-binary'})),a=document.createElement('a');a.href=url;a.download='warlike-character.glb';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);notify('GLB exporté avec armature et clips.');}catch(e){notify('Export : '+e.message)}finally{if(active===rig){player.bind(rig);exportButton.disabled=false;}}};
@@ -57,7 +58,7 @@ export function mountImportedRig({scene,camera,orbit,notify,setSpace}){
    clear();active=next;exportButton.disabled=false;setSpace('3d');scene.add(next.root);player.bind(next);helper=new THREE.SkeletonHelper(next.root);scene.add(helper);
    next.bones.forEach((b,i)=>select.add(new Option(b.name||'Bone '+i,String(i))));
    const box=new THREE.Box3().setFromObject(next.root);if(!box.isEmpty()){const center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()).length();if(Number.isFinite(size)&&size>0){orbit.target.copy(center);camera.position.copy(center).add(new THREE.Vector3(size,size*.5,size));camera.near=Math.max(.001,size/10000);camera.far=Math.max(100,size*10);camera.updateProjectionMatrix();orbit.update();}}
-   sockets.bind(next);fields();notify('Armature importée en inspection : '+next.bones.length+' os.');
+   sockets.bind(next);hands.bind(next);fields();notify('Armature importée en inspection : '+next.bones.length+' os.');
   }catch(error){if(request===serial)notify('Import armature : '+error.message);}
  };
  return {clear,setVisible(value){if(!value)player.pause();if(active)active.root.visible=value;if(helper)helper.visible=value;}};
@@ -82,7 +83,7 @@ export function mountImportedClipPlayer(host){
  slider.oninput=()=>{if(!action)return;const t=Math.min(duration,Math.max(0,Number(slider.value)));pause();action.reset().play();action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;mixer.setTime(t);configureLoop();refresh();};
  function clear(){resetAction();current=null;clips.replaceChildren();controls();refresh();}
  function bind(rig){clear();current=rig;rig.clips.forEach((clip,i)=>{if(Number.isFinite(clip.duration)&&clip.duration>0&&clip.tracks.length)clips.add(new Option((clip.name||'Clip '+(i+1))+' · '+clip.duration.toFixed(2)+' s',String(i)));});if(clips.options.length)selectClip();else{controls();status.textContent='Aucun clip exploitable.';}}
- clear();return {bind,clear,pause};
+ clear();return {bind,clear,pause,selected:()=>current?.clips[Number(clips.value)],select(index){if(current&&index>=0&&index<current.clips.length){clips.value=String(index);selectClip();}}};
 }
 
 function mountRetargetPanel(host,{getTarget,player,notify}){
@@ -185,4 +186,13 @@ export async function readStaticAccessory(file){
  let meshes=0;loaded.scene.traverse(o=>{if(o.isMesh)meshes++;});
  if(!meshes){disposeImportedRig(loaded.scene);throw Error('Accessoire sans mesh.');}
  return loaded.scene;
+}
+
+
+function mountHandIK(host,getRig,player){
+ const panel=document.createElement('details');panel.innerHTML='<summary>Hand IK · Correction de pose</summary><label>Main<select><option value="left">Gauche</option><option value="right">Droite</option></select></label><label>Cible XYZ (repère personnage)<input value="0,0,0"></label><label>Correction maximale bras (°)<input type="number" min="0" max="180" value="45"></label><label>Correction maximale avant-bras (°)<input type="number" min="0" max="180" value="60"></label><button type="button" disabled>Capturer position actuelle</button><button type="button" disabled>Générer clip corrigé</button><output role="status"></output><p>Utilise le clip sélectionné dans la Timeline. Limites relatives à la pose initiale, pas des limites anatomiques.</p>';host.append(panel);
+ const side=panel.querySelector('select'),[goal,upper,lower]=panel.querySelectorAll('input'),[capture,bake]=panel.querySelectorAll('button'),out=panel.querySelector('output');
+ capture.onclick=()=>{try{const rig=getRig();if(!rig)return;player.pause();const hand=mapHumanoidBones(rig.bones).get(side.value+'hand');rig.root.updateMatrixWorld(true);goal.value=rig.root.worldToLocal(hand.getWorldPosition(new THREE.Vector3())).toArray().map(n=>n.toFixed(5)).join(',');}catch(e){out.textContent=e.message;}};
+ bake.onclick=()=>{const rig=getRig(),clip=player.selected();if(!rig||!clip){out.textContent='Sélectionner un clip dans la Timeline.';return;}try{const parts=goal.value.split(',');if(parts.some(x=>!x.trim())||!upper.value||!lower.value)throw Error('Paramètres incomplets.');player.clear();const result=bakeHandIK(rig,clip,{side:side.value,goal:parts.map(Number),upperLimit:Number(upper.value),lowerLimit:Number(lower.value)});const base=result.clip.name;let i=2;while(rig.clips.some(c=>c.name===result.clip.name))result.clip.name=base+' '+i++;rig.clips.push(result.clip);out.textContent='Clip généré · erreur maximale (unités locales) : '+result.maxError.toFixed(4);player.bind(rig);player.select(rig.clips.length-1);}catch(e){out.textContent=e.message;player.bind(rig);}};
+ return {clear(){capture.disabled=bake.disabled=true;out.textContent='';},bind(){capture.disabled=bake.disabled=false;}};
 }
