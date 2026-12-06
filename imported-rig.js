@@ -88,13 +88,14 @@ function mountRetargetPanel(host,{getTarget,player,notify}){
  const panel=document.createElement('details');panel.innerHTML='<summary>Retargeting · Mixamo</summary><label>Source FBX / GLB<input type="file" accept=".fbx,.glb"></label><label>Clip source<select aria-label="Clip source retargeting"></select></label><button type="button" disabled>Transférer rotations</button><output role="status"></output><p>Le personnage ouvert est la cible. Rotations et translation du bassin optionnelle ; extraction Root Motion, doigts et autres translations exclus.</p>';host.append(panel);
  const input=panel.querySelector('input'),select=panel.querySelector('select'),button=panel.querySelector('button'),out=panel.querySelector('output');
  const mode=document.createElement('select');mode.setAttribute('aria-label','Mode de déplacement retargeting');for(const [v,n] of [['rotation','Rotations seules'],['in-place','In-Place · bassin vertical'],['pelvis','Déplacement du bassin']])mode.add(new Option(n,v));panel.append(mode);
+ const lockLabel=document.createElement('label'),lock=document.createElement('input');lock.type='checkbox';lockLabel.append(lock,' Foot Lock expérimental');panel.append(lockLabel);
  let source=null,epoch=0;
  function clear(){epoch++;if(source)disposeImportedRig(source.root);source=null;select.replaceChildren();button.disabled=true;out.textContent='';}
  input.onchange=async()=>{const file=input.files?.[0];input.value='';if(!file)return;clear();const ticket=epoch;
   try{const next=await readImportedRig(file);if(ticket!==epoch){disposeImportedRig(next.root);return;}source=next;source.clips.forEach((clip,i)=>{if(Number.isFinite(clip.duration)&&clip.duration>0&&clip.duration<=60&&clip.tracks.length)select.add(new Option(clip.name||'Clip '+(i+1),String(i)));});button.disabled=!select.options.length||!getTarget();out.textContent=source.bones.length+' os source · '+select.options.length+' clips disponibles.';}catch(error){if(ticket===epoch)out.textContent=error.message;}
  };
  button.onclick=()=>{const target=getTarget();if(!source||!target||!select.options.length)return;try{
-  const result=retargetRotationClip(source,target,source.clips[Number(select.value)],{motion:mode.value});
+  const result=retargetRotationClip(source,target,source.clips[Number(select.value)],{motion:mode.value,footLock:lock.checked});
   let name=result.clip.name,i=2;while(target.clips.some(c=>c.name===name))name=result.clip.name+' '+i++;result.clip.name=name;
   player.clear();target.clips.push(result.clip);player.bind(target);out.textContent=result.mapped+' os transférés · '+name+' · sélectionner dans la Timeline.';notify('Clip transféré en mémoire.');
  }catch(error){out.textContent='Retargeting refusé : '+error.message;}};
@@ -106,11 +107,11 @@ function mountRetargetPanel(host,{getTarget,player,notify}){
  function render(){list.replaceChildren();for(const f of files.filter(f=>f.name.toLowerCase().includes(search.value.toLowerCase()))){const li=document.createElement('li');li.textContent=f.name;list.append(li);}run.disabled=busy||!files.length||!getTarget();}
  batch.onchange=()=>{files=Array.from(batch.files||[]);batch.value='';if(files.length>150||files.reduce((n,f)=>n+f.size,0)>512*1024*1024){files=[];out.textContent='Limite : 150 fichiers et 512 Mo par lot.';}render();};
  search.oninput=render;
- run.onclick=async()=>{const target=getTarget();if(!target||busy)return;const ticket=epoch,selected=files.slice(),motion=mode.value,errors=[],pending=[];busy=true;render();try{
+ run.onclick=async()=>{const target=getTarget();if(!target||busy)return;const ticket=epoch,selected=files.slice(),motion=mode.value,footLock=lock.checked,errors=[],pending=[];busy=true;render();try{
   for(const file of selected){if(ticket!==epoch||getTarget()!==target)return;let rig;
    try{rig=await readImportedRig(file);if(ticket!==epoch||getTarget()!==target)return;
     if(!rig.clips.length)throw Error('Aucun clip');
-    for(const clip of rig.clips){try{if(pending.length>=256)throw Error('Limite de 256 clips');const result=retargetRotationClip(rig,target,clip,{motion});const base=file.name.replace(/\\.[^.]+$/,'')+' · '+result.clip.name;let name=base,i=2;while([...target.clips,...pending].some(c=>c.name===name))name=base+' '+i++;result.clip.name=name;pending.push(result.clip);}catch(e){errors.push(file.name+' / '+clip.name+': '+e.message);}}
+    for(const clip of rig.clips){try{if(pending.length>=256)throw Error('Limite de 256 clips');const result=retargetRotationClip(rig,target,clip,{motion,footLock});const base=file.name.replace(/\\.[^.]+$/,'')+' · '+result.clip.name;let name=base,i=2;while([...target.clips,...pending].some(c=>c.name===name))name=base+' '+i++;result.clip.name=name;pending.push(result.clip);}catch(e){errors.push(file.name+' / '+clip.name+': '+e.message);}}
    }catch(e){errors.push(file.name+': '+e.message);}finally{if(rig)disposeImportedRig(rig.root);}
    await new Promise(resolve=>setTimeout(resolve,0));
   }
