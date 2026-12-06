@@ -58,4 +58,8 @@ Utiliser les chemins réels des archives et une destination nouvelle hors dépô
 
 ### MD.04 — Inspection des armatures importées
 
-Dans Espace 3D, ouvrir Armature importée · Inspection et choisir un FBX ou GLB autonome (64 Mio maximum). L'import conserve le graphe original, les skins et les clips en mémoire, affiche le squelette et permet de consulter les os, leurs parents et positions locales. Les ressources externes sont refusées. Cette session est distincte du modèle éditable : ni sauvegarde du projet, ni export du modèle importé, ni édition des os, ni lecture des clips ne sont encore pris en charge. La lecture sera traitée dans MD.05. Aucun fichier Mixamo n'est distribué.
+Dans Espace 3D, ouvrir Armature importée · Inspection et choisir un FBX ou GLB autonome (64 Mio maximum). L'import conserve le graphe original, les skins et les clips en mémoire, affiche le squelette et permet de consulter les os, leurs parents et positions locales. Les ressources externes sont refusées. Cette session est distincte du modèle éditable : ni sauvegarde du projet, ni export du modèle importé, ni édition des os, ne sont encore pris en charge. La lecture des clips est disponible depuis MD.05. Aucun fichier Mixamo n'est distribué.
+
+### MD.05 — Timeline des animations importées
+
+Dans Armature importée, ouvrir Animations importées · Timeline. Les clips de durée positive avec pistes sont sélectionnables par index, même si leurs noms sont identiques. Lire/Pause, Arrêter (retour au début), curseur temporel, vitesse 0,25× à 2× et boucle utilisent AnimationMixer sur le modèle original. Quitter la vue 3D met la lecture en pause ; fermer ou remplacer le modèle libère le mixer. La session ne modifie pas le projet éditable. Édition des clés, export des clips importés et retargeting restent à réaliser. Validation navigateur sur les packs réels requise.
