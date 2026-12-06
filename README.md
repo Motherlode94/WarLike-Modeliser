@@ -35,3 +35,15 @@ Exporter le sprite PNG ou le modèle GLB, puis importer ce fichier **manuellemen
 La reconstruction 3D ne déduit pas les surfaces invisibles d'une image. Elle produit un volume pixelisé approximatif ; ce n'est ni de la photogrammétrie ni de la génération 3D assistée par IA. La précision dépend du détourage et de la résolution choisie.
 
 La syntaxe JavaScript peut être vérifiée sans navigateur ; le fonctionnement WebGL, l'export GLB et les interactions nécessitent une QA dans un navigateur compatible WebGL2.
+
+## WAR Blender Bridge (MD.01)
+
+Le site Web reste autonome. Le bridge est une CLI Python locale optionnelle, sans serveur HTTP, sans installation automatique ni accès réseau. Installer Blender séparément (version 4.5 minimum), puis depuis la racine du dépôt :
+
+```powershell
+python bridge/blender_bridge.py --blender "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe" diagnose
+```
+
+Si Blender est dans PATH, `python bridge/blender_bridge.py diagnose` suffit. La variable WARLIKE_BLENDER permet aussi de définir le chemin. Le diagnostic JSON indique la version et les capacités effectivement disponibles. MD.01 ne convertit pas encore les fichiers et n'est pas relié à l'interface Web. Aucun code ni binaire Blender n'est distribué avec le bridge.
+
+Tests : `python -m unittest discover -s tests -p "test_blender_bridge.py"`.
