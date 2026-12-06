@@ -1,3 +1,4 @@
+import {uvIslands,transformUVIsland} from './uv-islands.js';
 import {pickTriangleElement} from './mesh-element-selection.js';
 import * as THREE from 'three';
 import {cutQuadStrip} from './mesh-quad-cut.js';
@@ -36,10 +37,31 @@ export function createModelWorkspace({scene,camera,renderer,orbit,notify}){
  document.getElementById('modelPivotSpace').onchange=e=>transform.setSpace(e.target.value);
  document.addEventListener('keydown',e=>{if(!enabled||e.target?.closest('input,textarea,select,[contenteditable]'))return;if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();e.stopImmediatePropagation();travel(e.shiftKey||e.key.toLowerCase()==='y'?future:past,e.shiftKey||e.key.toLowerCase()==='y'?past:future)}},true);
  const uvCanvas=document.getElementById('uvCanvas'),uvCtx=uvCanvas.getContext('2d');
- function drawUV(){uvCtx.clearRect(0,0,256,256);uvCtx.fillStyle='#20242b';uvCtx.fillRect(0,0,256,256);uvCtx.strokeStyle='#52616c';for(let i=0;i<=256;i+=32){uvCtx.beginPath();uvCtx.moveTo(i,0);uvCtx.lineTo(i,256);uvCtx.moveTo(0,i);uvCtx.lineTo(256,i);uvCtx.stroke()}const g=selected?.geometry,u=g?.attributes.uv;if(!u)return;const n=g.index?g.index.count:u.count;uvCtx.strokeStyle='#8de0cc';for(let i=0;i<n;i+=3){uvCtx.beginPath();for(let j=0;j<3;j++){const k=g.index?g.index.getX(i+j):i+j;const x=u.getX(k)*256,y=(1-u.getY(k))*256;j?uvCtx.lineTo(x,y):uvCtx.moveTo(x,y)}uvCtx.closePath();uvCtx.stroke()}}
+ function drawUV(){uvCtx.clearRect(0,0,256,256);uvCtx.fillStyle='#20242b';uvCtx.fillRect(0,0,256,256);uvCtx.strokeStyle='#52616c';for(let i=0;i<=256;i+=32){uvCtx.beginPath();uvCtx.moveTo(i,0);uvCtx.lineTo(i,256);uvCtx.moveTo(0,i);uvCtx.lineTo(256,i);uvCtx.stroke()}const g=selected?.geometry,u=g?.attributes.uv;if(!u)return;const n=g.index?g.index.count:u.count;const highlighted=typeof islandGeometry!=='undefined'&&islandGeometry===g?new Set(islandGroups[Number(islandSelect.value)]||[]):new Set();for(let i=0;i<n;i+=3){const first=g.index?g.index.getX(i):i;uvCtx.strokeStyle=highlighted.has(first)?'#ffb75e':'#8de0cc';uvCtx.beginPath();for(let j=0;j<3;j++){const k=g.index?g.index.getX(i+j):i+j;const x=u.getX(k)*256,y=(1-u.getY(k))*256;j?uvCtx.lineTo(x,y):uvCtx.moveTo(x,y)}uvCtx.closePath();uvCtx.stroke()}}
  document.getElementById('uvProject').onclick=()=>{if(!selected)return;checkpoint();const g=selected.geometry,p=g.attributes.position,axis=document.getElementById('uvAxis').value;g.computeBoundingBox();const a=axis==='x'?1:0,b=axis==='z'?1:2,lo=g.boundingBox.min.toArray(),hi=g.boundingBox.max.toArray(),uv=[];for(let i=0;i<p.count;i++){const v=[p.getX(i),p.getY(i),p.getZ(i)];uv.push((v[a]-lo[a])/Math.max(1e-8,hi[a]-lo[a]),(v[b]-lo[b])/Math.max(1e-8,hi[b]-lo[b]))}g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));drawUV()};
  const atlasButton=document.createElement('button');atlasButton.type='button';atlasButton.className='full';atlasButton.textContent='UV Atlas automatique (faces séparées)';document.getElementById('uvProject').after(atlasButton);atlasButton.onclick=()=>{if(!selected||editMode!=='object'||selected.userData.rig)return notify('Sélectionne un maillage statique en mode Objet.');if(selected.material.map)return notify('Atlas réservé aux maillages non texturés pour préserver le mapping existant.');try{const next=triangleAtlas(selected.geometry);checkpoint();selected.geometry.dispose();selected.geometry=next;refresh();notify('Atlas UV créé.')}catch(e){notify(e.message)}};
  document.getElementById('uvApply').onclick=()=>{const u=selected?.geometry.attributes.uv;if(!u)return notify('Projette les UV d’abord.');const values=['uvOffsetU','uvOffsetV','uvScale','uvAngle'].map(id=>Number(document.getElementById(id).value));if(!values.every(Number.isFinite)||values[2]<=0||values[2]>100)return notify('Paramètres UV invalides.');const [du,dv,scale,degrees]=values,r=degrees*Math.PI/180,c=Math.cos(r),s=Math.sin(r);checkpoint();for(let i=0;i<u.count;i++){const x=(u.getX(i)-.5)*scale,y=(u.getY(i)-.5)*scale;u.setXY(i,x*c-y*s+.5+du,x*s+y*c+.5+dv)}u.needsUpdate=true;drawUV()};
+ const islandPanel=document.createElement('details');islandPanel.innerHTML='<summary>UV Islands · îlots indexés</summary><button type="button">Analyser les îlots</button><label>Îlot<select aria-label="Îlot UV"></select></label><button type="button">Transformer l’îlot sélectionné</button><output role="status"></output><p>Utilise les valeurs U/V, échelle et angle ci-dessus. Les coutures à indices séparés restent distinctes.</p>';
+ document.getElementById('uvCanvas').after(islandPanel);
+ const islandSelect=islandPanel.querySelector('select'),[analyzeIslands,applyIsland]=islandPanel.querySelectorAll('button'),islandStatus=islandPanel.querySelector('output');
+ let islandGeometry=null,islandGroups=[];
+ function analyzeUVIslands(){
+  const g=selected?.geometry,u=g?.attributes.uv;
+  islandGeometry=null;islandGroups=[];islandSelect.replaceChildren();
+  if(!u)throw Error('Projette les UV d’abord.');
+  const indices=g.index?Array.from(g.index.array):Array.from({length:u.count},(_,i)=>i);
+  islandGroups=uvIslands(indices,u.count);islandGeometry=g;
+  islandGroups.forEach((ids,i)=>islandSelect.add(new Option('Îlot '+(i+1)+' · '+ids.length+' sommets',String(i))));
+  islandStatus.textContent=islandGroups.length+' îlot(s) indexé(s).';
+ }
+ analyzeIslands.onclick=()=>{try{analyzeUVIslands();drawUV()}catch(e){islandStatus.textContent=e.message}};
+ islandSelect.onchange=drawUV;
+ applyIsland.onclick=()=>{try{
+  const g=selected?.geometry;if(!g||g!==islandGeometry)throw Error('Analyse de nouveau le maillage sélectionné.');
+  const u=g.attributes.uv,ids=islandGroups[Number(islandSelect.value)];if(!u||!ids)throw Error('Îlot absent.');
+  const [du,dv,scale,degrees]=['uvOffsetU','uvOffsetV','uvScale','uvAngle'].map(id=>Number(document.getElementById(id).value));
+  const result=transformUVIsland(u.array,ids,{du,dv,scale,degrees});checkpoint();u.array.set(result);u.needsUpdate=true;drawUV();islandStatus.textContent='Transformation de l’îlot appliquée.';
+ }catch(e){islandStatus.textContent=e.message}};
  let sculptStroke=null;
  function endSculpt(){if(!sculptStroke)return;const stroke=sculptStroke;sculptStroke=null;orbit.enabled=true;if(stroke.changed)checkpoint(stroke.before)}
  function sculptHit(e){const r=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pointer,camera);return selected?ray.intersectObject(selected,false)[0]:null}

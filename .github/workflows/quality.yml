@@ -16,7 +16,7 @@ jobs:
       - name: Check JavaScript syntax
         run: node --check app.js
       - name: Mesh topology and selection regression tests
-        run: node --test tests/mesh-element-selection.test.mjs tests/mesh-operation-guard.test.mjs
+        run: node --test tests/mesh-element-selection.test.mjs tests/mesh-operation-guard.test.mjs tests/uv-islands.test.mjs
       - name: Verify DOM to JavaScript selector contract
         run: node tests/dom-contract.mjs
       - name: Verify application entry points
