@@ -63,3 +63,7 @@ Dans Espace 3D, ouvrir Armature importée · Inspection et choisir un FBX ou GLB
 ### MD.05 — Timeline des animations importées
 
 Dans Armature importée, ouvrir Animations importées · Timeline. Les clips de durée positive avec pistes sont sélectionnables par index, même si leurs noms sont identiques. Lire/Pause, Arrêter (retour au début), curseur temporel, vitesse 0,25× à 2× et boucle utilisent AnimationMixer sur le modèle original. Quitter la vue 3D met la lecture en pause ; fermer ou remplacer le modèle libère le mixer. La session ne modifie pas le projet éditable. Édition des clés, export des clips importés et retargeting restent à réaliser. Validation navigateur sur les packs réels requise.
+
+### MD.06 — Retargeting humanoïde
+
+Ouvrir le personnage cible dans Armature importée, puis choisir un second FBX/GLB dans Retargeting · Mixamo et sélectionner un clip source. Le transfert échantillonne les rotations à 30 Hz (60 secondes maximum), associe les noms Mixamo et quelques alias anatomiques, et corrige les orientations de repos. Les os indispensables manquants ou ambigus entraînent un refus. Le nouveau clip est ajouté à la Timeline de la cible, sans écrasement des clips existants. Translations, root motion, doigts, échelles et correspondances manuelles exclus. Les clips restent en mémoire ; export, tests de déformation sur personnages réels et validation des packs Mixamo restent à effectuer.

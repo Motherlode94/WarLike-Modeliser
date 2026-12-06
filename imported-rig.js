@@ -1,3 +1,4 @@
+import {captureRetargetRest,retargetRotationClip} from './imported-retarget.js';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
@@ -21,7 +22,7 @@ export async function readImportedRig(file){
   const bones=[],skins=[];root.traverse(o=>{if(o.isBone)bones.push(o);if(o.isSkinnedMesh)skins.push(o)});
   if(!bones.length||bones.length>1024)throw Error('Armature absente ou supérieure à 1024 os.');
   if(skins.some(s=>!s.skeleton||s.skeleton.bones.length!==s.skeleton.boneInverses.length||!s.geometry.attributes.skinIndex||!s.geometry.attributes.skinWeight))throw Error('Skin incomplet.');
-  return {root,clips,bones,skins};
+  const rig={root,clips:[...clips],bones,skins};rig.rest=captureRetargetRest(rig);return rig;
  }catch(error){disposeImportedRig(root);throw error;}
 }
 export function disposeImportedRig(root){
@@ -39,8 +40,9 @@ export function mountImportedRig({scene,camera,orbit,notify,setSpace}){
  document.getElementById('nativeModelTools').append(panel);
  const input=panel.querySelector('input'),select=panel.querySelector('select'),out=panel.querySelector('output');
  const player=mountImportedClipPlayer(panel);
+ const retarget=mountRetargetPanel(panel,{getTarget:()=>active,player,notify});
  let active=null,helper=null,serial=0;
- function clear(){serial++;player.clear();if(helper){helper.removeFromParent();helper.geometry.dispose();helper.material.dispose();helper=null;}if(active){disposeImportedRig(active.root);active=null;}select.replaceChildren();out.textContent='Aucun modèle importé.';}
+ function clear(){serial++;retarget.clear();player.clear();if(helper){helper.removeFromParent();helper.geometry.dispose();helper.material.dispose();helper=null;}if(active){disposeImportedRig(active.root);active=null;}select.replaceChildren();out.textContent='Aucun modèle importé.';}
  function fields(){const bone=active?.bones[Number(select.value)];if(!bone)return;const pos=bone.position.toArray().map(n=>n.toFixed(3));out.textContent=active.bones.length+' os · '+active.skins.length+' skins · '+active.clips.length+' clips · Parent : '+(bone.parent?.name||'racine')+' · Position locale : '+pos.join(', ');}
  select.onchange=fields;panel.querySelector('button').onclick=clear;
  input.onchange=async()=>{
@@ -77,4 +79,20 @@ export function mountImportedClipPlayer(host){
  function clear(){resetAction();current=null;clips.replaceChildren();controls();refresh();}
  function bind(rig){clear();current=rig;rig.clips.forEach((clip,i)=>{if(Number.isFinite(clip.duration)&&clip.duration>0&&clip.tracks.length)clips.add(new Option((clip.name||'Clip '+(i+1))+' · '+clip.duration.toFixed(2)+' s',String(i)));});if(clips.options.length)selectClip();else{controls();status.textContent='Aucun clip exploitable.';}}
  clear();return {bind,clear,pause};
+}
+
+function mountRetargetPanel(host,{getTarget,player,notify}){
+ const panel=document.createElement('details');panel.innerHTML='<summary>Retargeting · Mixamo</summary><label>Source FBX / GLB<input type="file" accept=".fbx,.glb"></label><label>Clip source<select aria-label="Clip source retargeting"></select></label><button type="button" disabled>Transférer rotations</button><output role="status"></output><p>Le personnage ouvert est la cible. Rotations humanoïdes uniquement ; root motion, doigts et translations exclus.</p>';host.append(panel);
+ const input=panel.querySelector('input'),select=panel.querySelector('select'),button=panel.querySelector('button'),out=panel.querySelector('output');
+ let source=null,epoch=0;
+ function clear(){epoch++;if(source)disposeImportedRig(source.root);source=null;select.replaceChildren();button.disabled=true;out.textContent='';}
+ input.onchange=async()=>{const file=input.files?.[0];input.value='';if(!file)return;clear();const ticket=epoch;
+  try{const next=await readImportedRig(file);if(ticket!==epoch){disposeImportedRig(next.root);return;}source=next;source.clips.forEach((clip,i)=>{if(Number.isFinite(clip.duration)&&clip.duration>0&&clip.duration<=60&&clip.tracks.length)select.add(new Option(clip.name||'Clip '+(i+1),String(i)));});button.disabled=!select.options.length||!getTarget();out.textContent=source.bones.length+' os source · '+select.options.length+' clips disponibles.';}catch(error){if(ticket===epoch)out.textContent=error.message;}
+ };
+ button.onclick=()=>{const target=getTarget();if(!source||!target||!select.options.length)return;try{
+  const result=retargetRotationClip(source,target,source.clips[Number(select.value)]);
+  let name=result.clip.name,i=2;while(target.clips.some(c=>c.name===name))name=result.clip.name+' '+i++;result.clip.name=name;
+  player.clear();target.clips.push(result.clip);player.bind(target);out.textContent=result.mapped+' os transférés · '+name+' · sélectionner dans la Timeline.';notify('Clip transféré en mémoire.');
+ }catch(error){out.textContent='Retargeting refusé : '+error.message;}};
+ return {clear};
 }
