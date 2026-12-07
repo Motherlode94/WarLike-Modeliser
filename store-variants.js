@@ -6,7 +6,8 @@ const STORE='https://warlike-asset-stores.pages.dev';
 const MAX=64*1024*1024,DB='warlike-modeliser-variants-v1';
 export function storeAssetUrl(value,extension='.glb'){
  const url=new URL(value,STORE+'/');
- if(url.origin!==STORE||!url.pathname.startsWith('/assets/free/')||!url.pathname.toLowerCase().endsWith(extension)||url.username||url.password||url.search||url.hash)throw Error('Adresse de la boutique non autorisée.');
+ if(url.origin!==STORE||!url.pathname.startsWith('/assets/free/')||!url.pathname.toLowerCase().endsWith(extension)||url.username||url.password||url.hash)throw Error('Adresse de la boutique non autorisée.');
+ const query=[...url.searchParams];if(query.length&&(extension!=='.glb'||query.length!==1||query[0][0]!=='v'||!/^[a-f0-9]{64}$/i.test(query[0][1])))throw Error('Version SHA-256 invalide.');
  return url.href;
 }
 async function fetchBounded(address,max,signal){
@@ -73,12 +74,17 @@ export function mountStoreVariants({scene,camera,orbit,setSpace,notify}){
  async function openRemote(row){
   if(active&&!confirm('Remplacer la copie ouverte ? Les changements non enregistrés seront perdus.'))return;
   const request=++ticket;controller?.abort();controller=new AbortController();
-  const url=storeAssetUrl(row.url),raw=await fetchBounded(url,MAX,controller.signal);
+  const sourceUrl=new URL(storeAssetUrl(row.url)),pinned=sourceUrl.searchParams.get('v');
+  if(row.sha256&&!/^[a-f0-9]{64}$/i.test(row.sha256))throw Error('Empreinte du catalogue invalide.');
+  const expected=(row.sha256||pinned||'').toLowerCase();
+  if(pinned&&pinned.toLowerCase()!==expected)throw Error('Version et catalogue incompatibles.');
+  if(expected)sourceUrl.searchParams.set('v',expected);
+  const url=sourceUrl.href,raw=await fetchBounded(url,MAX,controller.signal);
   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),b=>b.toString(16).padStart(2,'0')).join('');
-  if(row.sha256&&row.sha256.toLowerCase()!==digest)throw Error('Empreinte SHA-256 différente du catalogue.');
+  if(expected&&expected!==digest)throw Error('Empreinte SHA-256 différente du catalogue.');
   await open(raw,{url,id:row.id||null,license:row.license||'À vérifier',sha256:digest},(row.name||'Modèle')+' - variante',null,request);
  }
- q('catalog').onclick=()=>guarded(async()=>{const raw=await fetchBounded(storeAssetUrl('/assets/free/warlike-originals/models.json','.json'),8*1024*1024);const data=JSON.parse(new TextDecoder().decode(raw));if(!Array.isArray(data))throw Error('Catalogue invalide.');rows=data.filter(r=>r?.id&&r.name&&r.url).map(r=>({...r,sha256:r.variants?.find(v=>v.url===r.url)?.sha256}));refreshCatalog();say(rows.length+' modèles disponibles.')});
+ q('catalog').onclick=()=>guarded(async()=>{const raw=await fetchBounded(storeAssetUrl('/assets/free/warlike-originals/models.json','.json'),8*1024*1024);const data=JSON.parse(new TextDecoder().decode(raw));if(!Array.isArray(data))throw Error('Catalogue invalide.');rows=data.filter(r=>r?.id&&r.name&&r.url).map(r=>{const variant=r.variants?.find(v=>v.level==='lod0'&&v.compression==='none');return {...r,url:variant?.url||r.url,sha256:variant?.sha256||r.variants?.find(v=>v.url===r.url)?.sha256}});refreshCatalog();say(rows.length+' modèles disponibles.')});
  q('search').oninput=refreshCatalog;
  q('open').onclick=()=>guarded(async()=>{const row=rows.find(r=>r.id===q('models').value);if(!row)throw Error('Sélectionne un modèle.');await openRemote(row)});
  q('urlOpen').onclick=()=>guarded(async()=>{const url=storeAssetUrl(q('url').value.trim());await openRemote({url,name:decodeURIComponent(new URL(url).pathname.split('/').pop()).replace(/\.glb$/i,'')})});
