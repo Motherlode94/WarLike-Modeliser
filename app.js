@@ -1,3 +1,4 @@
+import {mountStoreVariants} from './store-variants.js';
 import {mountImportedRig} from './imported-rig.js';
 import {prepareRiggedExport} from './rigged-export.js';
 import * as THREE from 'three';
@@ -36,7 +37,8 @@ $('#cutout').onclick=()=>{if(!loaded)return notify('Importe d’abord une image.
 $('#png').onclick=()=>{if(!loaded)return notify('Importe d’abord une image.');work.toBlob(b=>{if(b)download(b,assetName()+'.png','image/png')},'image/png')};
 const modelWorkspace=createModelWorkspace({scene,camera,renderer,orbit,notify});
 const importedRig=mountImportedRig({scene,camera,orbit,notify,setSpace});
-function setSpace(target){space=target;importedRig.setVisible(target==='3d');$('#tab2d').classList.toggle('active',target==='2d');$('#tab3d').classList.toggle('active',target==='3d');canvas.classList.toggle('hidden',target!=='2d');$('#scene').classList.toggle('hidden',target!=='3d');$('#hint').classList.toggle('hidden',loaded||target==='3d');$('#title').textContent=target==='2d'?'CANVAS 2D':'OBJECT MODE · 3D';modelWorkspace.setEnabled(target==='3d');if(mesh)mesh.visible=false;$('#nativeModelTools').classList.toggle('hidden',target!=='3d');$('#nativeModelInspector').classList.toggle('hidden',target!=='3d');resize()}
+const storeVariants=mountStoreVariants({scene,camera,orbit,notify,setSpace});
+function setSpace(target){space=target;const variant=storeVariants.active();storeVariants.setVisible(target==='3d');importedRig.setVisible(target==='3d'&&!variant);$('#tab2d').classList.toggle('active',target==='2d');$('#tab3d').classList.toggle('active',target==='3d');canvas.classList.toggle('hidden',target!=='2d');$('#scene').classList.toggle('hidden',target!=='3d');$('#hint').classList.toggle('hidden',loaded||target==='3d');$('#title').textContent=target==='2d'?'CANVAS 2D':'OBJECT MODE · 3D';modelWorkspace.setEnabled(target==='3d'&&!variant);if(mesh)mesh.visible=false;$('#nativeModelTools').classList.toggle('hidden',target!=='3d');$('#nativeModelInspector').classList.toggle('hidden',target!=='3d'||variant);resize()}
 $('#modelSave').onclick=()=>download(JSON.stringify({schema:'warlike.modeliser.native.v1',objects:modelWorkspace.serialize()},null,2),assetName()+'.modeliser3d.json','application/json');
 $('#modelOpen').onclick=()=>$('#modelFile').click();
 $('#modelFile').onchange=async e=>{try{const file=e.target.files?.[0];if(!file)return;if(file.size>32*1024*1024)throw Error('32 Mo maximum');const data=JSON.parse(await file.text());if(data.schema!=='warlike.modeliser.native.v1')throw Error('Format inconnu');importedRig.clear();modelWorkspace.restore(data.objects);setSpace('3d');notify('Modèle ouvert.')}catch(error){notify('Échec : '+error.message)}finally{e.target.value=''}};
