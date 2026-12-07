@@ -33,3 +33,8 @@ body:has(#nativeModelTools:not(.hidden)) .layout{grid-template-columns:minmax(19
 #nativeModelInspector [data-inspector-page="animation"] :is(input,select){max-width:100%;min-width:0}
 #nativeModelInspector [data-inspector-page="animation"] output{display:block;overflow-wrap:anywhere;font-size:11px}
 #nativeModelInspector .model-inspector-tabs button:focus-visible,.animation-marker:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+#nativeModelTools.variant-mode > :not(.store-variant-panel){display:none!important}
+.store-variant-panel fieldset{min-width:0;margin:8px 0;padding:8px;border:1px solid var(--border,#52697c)}
+.store-variant-panel input,.store-variant-panel select{width:100%;min-width:0}
+.store-variant-panel output{display:block;overflow-wrap:anywhere;margin-top:8px}
