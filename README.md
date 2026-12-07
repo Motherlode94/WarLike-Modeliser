@@ -71,3 +71,10 @@ Ouvrir le personnage cible dans Armature importée, puis choisir un second FBX/G
 ### MD.15 — Export des personnages importés
 
 Dans Armature importée, utiliser Exporter armature et clips GLB. La lecture est arrêtée avant export ; le graphe original, les skins et les clips présents dans la session sont transmis à GLTFExporter. Le fichier autonome est vérifié (en-tête GLB v2, présence des meshes et skins, nombre de clips, absence de ressources externes). Importer ensuite le GLB manuellement dans WarLike Engine. Les modèles éditables conservent leur export existant. Les tests navigateur couvrent un modèle synthétique riggé, deux clips et les facteurs PBR. La compatibilité avec les packs Mixamo réels et le rendu dans Engine doivent encore être certifiés ; aucune publication automatique des assets.
+
+
+### MD.16 — Variantes de modèles de la boutique
+
+Dans Espace 3D, ouvrir **Asset Store · Variantes 3D**. Charger le catalogue WarLike Originals, rechercher un modèle, puis l'ouvrir ; une URL GLB directe de la boutique est aussi acceptée. Le fichier est lu en mémoire, sans sauvegarde manuelle sur disque. Le mode travaille sur une copie de la hiérarchie importée : matériaux existants, textures, armatures et clips ne sont pas volontairement aplatis. Modifier la couleur, la rugosité ou la métallisation d'un matériau ; ajouter une pièce géométrique à un parent (y compris un os), puis régler sa position, sa rotation et son échelle locales. Le matériau peut être partagé par plusieurs pièces. Les accessoires sont limités à 128.
+
+Enregistrer une variante locale produit un GLB distinct dans IndexedDB, avec identité et provenance de la source. Rouvrir la variante depuis le même navigateur ou exporter facultativement un GLB. Les assets originaux de la boutique ne sont jamais réécrits. Ce mode est indépendant de l'éditeur de maillages natifs : les outils vertex/edge/face, le sculpt, les décals, l'édition de texture et la synchronisation directe vers Library/Engine restent à intégrer. La compatibilité de l'export riggé, les clips, les textures, le CORS de la boutique et la réouverture IndexedDB doivent être testés dans Chromium réel avant certification.
