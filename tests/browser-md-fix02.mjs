@@ -35,22 +35,22 @@ try{
  await tab('Maillage');await page.evaluate(()=>{for(const d of document.querySelectorAll('aside.right details'))d.open=true});
  const tools=()=>page.evaluate(()=>Object.fromEntries([...document.querySelectorAll('[data-needs-mode]')].map(b=>[b.id||b.textContent.trim(),[b.getAttribute('aria-disabled')==='true',b.title]])));
  let t=await tools();
- assert.deepEqual(t.meshExtrude,[true,'Disponible en mode Triangle (mode actuel : Objet)']);assert.deepEqual(t.Chanfreiner,[true,'Disponible en mode Arête (mode actuel : Objet)']);
- assert.deepEqual(t.meshMove,[true,'Disponible en mode Sommet, Arête, Triangle (mode actuel : Objet)']);assert.deepEqual([t.meshSubdivide,t.modelMirror,t['Fusionner sommets identiques']],[[false,''],[false,''],[false,'']]);
+ assert.deepEqual(t.meshExtrude,[true,'Disponible en mode Face (mode actuel : Objet)']);assert.deepEqual(t.Chanfreiner,[true,'Disponible en mode Arête (mode actuel : Objet)']);
+ assert.deepEqual(t.meshMove,[true,'Disponible en mode Sommet, Arête, Face (mode actuel : Objet)']);assert.deepEqual([t.meshSubdivide,t.modelMirror,t['Fusionner sommets identiques']],[[false,''],[false,''],[false,'']]);
  await page.locator('#meshExtrude').focus();assert.equal(await page.evaluate(()=>document.activeElement.id),'meshExtrude','a greyed tool stays reachable with the keyboard');
  await page.keyboard.press('Enter');
- assert.equal(await message(),'« Extruder la face » fonctionne en mode Triangle. Choisis ce mode dans la liste « Mode ».');assert.equal(await page.locator('#meshMode').inputValue(),'object','the mode is not changed for the user');
+ assert.equal(await message(),'« Extruder la face » fonctionne en mode Face. Choisis ce mode dans la liste « Mode ».');assert.equal(await page.locator('#meshMode').inputValue(),'object','the mode is not changed for the user');
  await page.locator('#meshMode').selectOption('face');t=await tools();
- assert.deepEqual([t.meshExtrude,t.meshInset,t.meshMove,t.Chanfreiner[0],t.meshSubdivide],[[false,''],[false,''],[false,''],true,[true,'Disponible en mode Objet (mode actuel : Triangle)']]);
+ assert.deepEqual([t.meshExtrude,t.meshInset,t.meshMove,t.Chanfreiner[0],t.meshSubdivide],[[false,''],[false,''],[false,''],true,[true,'Disponible en mode Objet (mode actuel : Face)']]);
  assert.deepEqual(await page.evaluate(()=>['sculptBrush','sculptRadius','sculptStrength'].map(id=>document.getElementById(id).disabled)),[true,true,true]);
  await page.locator('#meshMode').selectOption('sculpt');assert.deepEqual(await page.evaluate(()=>['sculptBrush','sculptRadius'].map(id=>document.getElementById(id).disabled)),[false,false]);
  check('Outils incompatibles grisés avec le mode nécessaire en infobulle ; un clic explique, sans changer de mode');
 
  // ---- selection wording ----
  const box=await page.locator('#scene').boundingBox(),pick=async mode=>{await page.locator('#meshMode').selectOption(mode);await page.mouse.click(box.x+box.width/2,box.y+box.height/2);await page.waitForTimeout(150);return page.locator('#meshSelection').textContent()};
- assert.deepEqual([await pick('face'),await pick('edge'),await pick('vertex')],['1 triangle sélectionné (3 sommets)','1 arête sélectionnée (2 sommets)','1 sommet sélectionné']);
+ assert.deepEqual([await pick('face'),await pick('edge'),await pick('vertex')],['1 quad sélectionné (4 sommets)','1 arête sélectionnée (2 sommets)','1 sommet sélectionné']);
  await page.locator('#meshMode').selectOption('object');assert.equal(await page.locator('#meshSelection').textContent(),'Aucune sélection');
- check('Sélection : « 1 triangle sélectionné », « 1 arête sélectionnée », « 1 sommet sélectionné »');
+ check('Sélection : « 1 quad sélectionné », « 1 arête sélectionnée », « 1 sommet sélectionné »');
 
  // ---- Outliner: one line per object, keyboard focus kept ----
  await page.locator('[data-primitive="sphere"]').click();
