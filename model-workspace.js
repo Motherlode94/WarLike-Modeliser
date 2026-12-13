@@ -36,7 +36,7 @@ export function createModelWorkspace({scene,camera,renderer,orbit,notify}){
  let selected=null,enabled=false,serial=0,editMode='object',picked=[];
  const past=[],future=[];let restoring=false,gesture=null;
  // MD.FIX.01 — listeners told after every change of the scene (edit, undo, redo, file opened): the automatic backup.
- const changeListeners=[];const changed=()=>{for(const fn of changeListeners)try{fn()}catch{}};
+ const changeListeners=[];let dirty=false;const changed=()=>{dirty=true;for(const fn of changeListeners)try{fn()}catch{}};
  function updateHistory(){document.getElementById('modelUndo').disabled=!past.length;document.getElementById('modelRedo').disabled=!future.length}
  function checkpoint(before=serialize()){rigPlayback.clear();modifierPreview.clear();if(restoring)return;past.push(before);if(past.length>24)past.shift();future.length=0;updateHistory();changed()}
  function travel(source,target){if(!source.length)return;const current=serialize(),next=source.pop();restoring=true;try{restore(next);target.push(current)}finally{restoring=false;updateHistory();changed()}}
@@ -194,5 +194,5 @@ export function createModelWorkspace({scene,camera,renderer,orbit,notify}){
  const skinPreview=bindSkinPreview({scene,getSelected:()=>selected,notify,checkpoint,getPicked:()=>picked.slice()});
  const boneKeys=bindBoneKeys({getSelected:()=>selected,checkpoint,notify,onPose:(o,pose)=>skinPreview.previewPose(o,pose)});
  const rigPlayback=bindRigPlayback({scene,getSelected:()=>selected,notify});
- setEnabled(false);updateHistory();return {group,add,select,setEnabled,serialize,restore,onChange:fn=>{changeListeners.push(fn)},assertTexturesReady:()=>{texturePaint.assertReady(group.children);pbrMaps.assertReady(group.children)}};
+ setEnabled(false);updateHistory();return {group,add,select,setEnabled,serialize,restore,onChange:fn=>{changeListeners.push(fn)},onDirty:fn=>{changeListeners.push(fn)},touch:changed,isDirty:()=>dirty,markClean:()=>{dirty=false},assertTexturesReady:()=>{texturePaint.assertReady(group.children);pbrMaps.assertReady(group.children)}};
 }
