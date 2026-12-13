@@ -162,7 +162,7 @@ try{
   assert.deepEqual([await page.locator('#objectGroupName').inputValue(),await gizmo(page),await objects(page)],['grs','translate',2]);
   const undoable=await page.locator('#modelUndo').isDisabled();await page.keyboard.press('Control+z');
   assert.deepEqual([await objects(page),await page.locator('#modelUndo').isDisabled()],[2,undoable],'Ctrl+Z in a field leaves the scene alone');assert.notEqual(await page.locator('#objectGroupName').inputValue(),'grs','the field got its own undo');
-  await page.locator('#meshMode').focus();await page.keyboard.press('s');assert.deepEqual([await gizmo(page),await page.locator('#meshMode').inputValue()],['translate','vertex'],'a letter in a list picks an entry of the list (S: Sommet)');
+  await page.locator('#meshMode').focus();await page.keyboard.press('s');assert.equal(await gizmo(page),'translate','a letter typed in a list does not trigger the scale shortcut (whether the browser type-ahead picks an entry depends on its build)');
   await page.locator('#meshMode').selectOption('object');assert.equal(await field(page,'position.x').inputValue(),'3');await page.locator('#meshMode').focus();
   await page.keyboard.press('Control+z');assert.equal(await field(page,'position.x').inputValue(),'0','Ctrl+Z still answers while a list has the focus');await page.keyboard.press('Control+y');assert.equal(await field(page,'position.x').inputValue(),'3');
   check('Saisie dans un champ ou une liste : aucun raccourci 3D déclenché, Ctrl+Z reste celui du champ');
