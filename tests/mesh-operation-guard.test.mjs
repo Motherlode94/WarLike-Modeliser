@@ -15,11 +15,23 @@ test('MD.08 rejects discarded attributes and invalid indices or UVs',()=>{
  assert.throws(()=>validateTopologyInput(bad),/Indices/);
  assert.throws(()=>validateTopologyOutput([0,0,0,1,0,0,0,1,0],[0,0],[0,1,2]),/topologique/);
 });
-test('MD.FIX.01 primitive face groups are one material; real multi-material meshes stay refused',()=>{
- const box=fixture();box.groups=[{start:0,count:3,materialIndex:0},{start:3,count:3,materialIndex:1}];
- assert.throws(()=>validateTopologyInput(box),/multi-matériau/,'unmarked geometry with several slots is multi-material');
- box.userData={materialSlots:1};
- assert.deepEqual(validateTopologyInput(box),[0,1,2],'a workspace primitive (single material) passes');
- const real=fixture();real.userData={materialSlots:2};real.groups=[{materialIndex:0},{materialIndex:1}];
- assert.throws(()=>validateTopologyInput(real),/multi-matériau/);
+// MD.FIX.01 — face groups versus real multi-material meshes.
+const {dropUnusedMaterialGroups}=await import('data:text/javascript;base64,'+readFileSync(new URL('../mesh-operation-guard.js',import.meta.url)).toString('base64'));
+const grouped=()=>{const g=fixture();g.groups=[{start:0,count:3,materialIndex:0},{start:3,count:3,materialIndex:1}];g.clearGroups=()=>{g.groups=[]};return g};
+test('MD.FIX.01 a real multi-material mesh is still refused',()=>{
+ const g=grouped();
+ assert.throws(()=>validateTopologyInput(g),/multi-matériau/);
+ assert.equal(dropUnusedMaterialGroups(g,[{},{}]),false,'an array of materials keeps its groups');
+ assert.equal(g.groups.length,2);
+ assert.throws(()=>validateTopologyInput(g),/multi-matériau/);
+});
+test('MD.FIX.01 groups of a single-material mesh are dropped and the mesh is accepted',()=>{
+ const g=grouped();
+ assert.equal(dropUnusedMaterialGroups(g,{}),true);
+ assert.deepEqual(g.groups,[]);
+ assert.deepEqual(validateTopologyInput(g),[0,1,2]);
+ assert.equal(dropUnusedMaterialGroups(g,{}),false,'nothing left to drop');
+ assert.equal(dropUnusedMaterialGroups(null,{}),false);
+ const zero=fixture();zero.groups=[{start:0,count:3,materialIndex:0}];
+ assert.deepEqual(validateTopologyInput(zero),[0,1,2],'a single group on material 0 was never refused');
 });
