@@ -15,7 +15,10 @@ const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(
 const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;
 scene.add(new THREE.HemisphereLight(0xf1f8ff,0x35404c,2));const sun=new THREE.DirectionalLight(0xffffff,2.4);sun.position.set(2,4,4);scene.add(sun);
 const grid=new THREE.GridHelper(8,16,0x507081,0x354755);grid.position.y=-1.8;scene.add(grid);
-function notify(message){$('#info').textContent=message;$('#message').textContent=message}
+// The welcome message fades like any other.
+let toastTimer=setTimeout(()=>$('#message').classList.add('toast-idle'),6000);
+// The message is written in the title bar, where it stays, and shown over the viewport for a few seconds.
+function notify(message){$('#info').textContent=message;const toast=$('#message');toast.textContent=message;toast.classList.remove('toast-idle');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.add('toast-idle'),Math.min(9000,3500+String(message).length*45))}
 function assetName(){return ($('#name').value.trim()||'asset').replace(/[^a-z0-9_-]/gi,'_').slice(0,70)}
 function download(content,name,type){let blob=content instanceof Blob?content:new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 function render(){const ratio=devicePixelRatio||1,w=canvas.width/ratio,h=canvas.height/ratio;ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);if(!loaded)return;ctx.save();ctx.translate(offsetX,offsetY);ctx.scale(zoom,zoom);ctx.drawImage(work,0,0);ctx.strokeStyle='#86e0ec';ctx.lineWidth=1/zoom;ctx.strokeRect(0,0,work.width,work.height);ctx.restore()}

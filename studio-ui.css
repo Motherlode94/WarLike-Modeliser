@@ -38,3 +38,12 @@ body:has(#nativeModelTools:not(.hidden)) .layout{grid-template-columns:minmax(19
 .store-variant-panel fieldset{min-width:0;margin:8px 0;padding:8px;border:1px solid var(--border,#52697c)}
 .store-variant-panel input,.store-variant-panel select{width:100%;min-width:0}
 .store-variant-panel output{display:block;overflow-wrap:anywhere;margin-top:8px}
+/* MD.FIX.02 — interface */
+/* Outliner: one entry keeps the height of one line instead of filling the whole frame. */
+.model-outliner{align-content:start;grid-auto-rows:min-content}
+.model-outliner button:focus-visible{outline:2px solid var(--accent,#4cc9f0);outline-offset:-2px}
+/* The message over the viewport is a notification: it fades once read. The last message stays in the title bar. */
+#message{transition:opacity .35s ease}
+#message.toast-idle{opacity:0}
+@media (prefers-reduced-motion:reduce){#message{transition:none}}
+
