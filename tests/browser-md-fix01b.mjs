@@ -1,4 +1,5 @@
-// MD.FIX.01 — stability and protection of the work, with real interactions in Chromium.
+// MD.FIX.01b — consolidation: bevel on seams, IndexedDB autosave for 3D and 2D with regular writes, recovery bar
+// (Restaurer / Ignorer), shortcuts, behaviour when IndexedDB is missing or fails. Real interactions in Chromium.
 // CI: static server on 127.0.0.1:8765, Three.js from the CDN. Offline: WARLIKE_CHROMIUM (browser binary) and
 // WARLIKE_THREE_DIR (an installed `three` package served in place of the CDN) are honoured.
 import assert from 'node:assert/strict';
@@ -21,6 +22,9 @@ async function session(){
 const ready=page=>page.waitForFunction(()=>document.documentElement.dataset.backup==='ready');
 const message=page=>page.locator('#message').textContent();
 const objects=page=>page.locator('#modelOutliner button').count();
+const bar=page=>page.locator('#recoveryBar');
+const restoreWork=async page=>{await bar(page).waitFor({state:'visible'});await page.locator('#recoveryRestore').click();await bar(page).waitFor({state:'detached'})};
+const reload=async page=>{await page.reload({waitUntil:'load'});await ready(page)};
 const tab=(page,name)=>page.locator('.model-inspector-tabs').getByRole('button',{name,exact:true}).click();
 const openDetails=page=>page.evaluate(()=>{for(const d of document.querySelectorAll('aside.right details'))d.open=true});
 const saved=async(page,action)=>{const before=await page.evaluate(()=>document.documentElement.dataset.backupSaved||'');await action();await page.waitForFunction(b=>(document.documentElement.dataset.backupSaved||'')!==b,before)};
@@ -63,84 +67,105 @@ try{
     out[name]={grouped,refusedWithGroups,edges:edges.size,ok,bad};
    }
    // A mesh drawn with two materials keeps its groups and stays refused.
-   const multi=new THREE.BoxGeometry(1,1,1);let kept=dropUnusedMaterialGroups(multi,[new THREE.MeshStandardMaterial(),new THREE.MeshStandardMaterial()]),refused='';try{validateTopologyInput(multi)}catch(e){refused=e.message}
-   return {out,multi:{dropped:kept,groups:multi.groups.length,refused}};
+   const multi=new THREE.BoxGeometry(1,1,1);const dropped=dropUnusedMaterialGroups(multi,[new THREE.MeshStandardMaterial(),new THREE.MeshStandardMaterial()]);let refused='',bevel='';try{validateTopologyInput(multi)}catch(e){refused=e.message}try{bevelEdge(multi,[0,1],.1)}catch(e){bevel=e.message}
+   return {out,multi:{dropped,groups:multi.groups.length,refused,bevel}};
   });
   for(const [name,r] of Object.entries(census.out))assert.deepEqual([r.ok,r.bad],[r.edges,0],name+' '+JSON.stringify(r));
   assert.deepEqual([census.out.cube.refusedWithGroups,census.out.cylinder.refusedWithGroups,census.out.cone.refusedWithGroups,census.out.sphere.grouped],[true,true,true,0]);
   check(`Bevel : chaque arête reste étanche, coutures comprises — cube ${census.out.cube.edges}, cylindre ${census.out.cylinder.edges}, cône ${census.out.cone.edges}, sphère ${census.out.sphere.edges} arêtes`);
-  assert.deepEqual(census.multi,{dropped:false,groups:6,refused:'Maillage multi-matériau non pris en charge.'});
-  check('Un vrai maillage multi-matériau garde ses groupes et reste refusé');
+  assert.deepEqual(census.multi,{dropped:false,groups:6,refused:'Maillage multi-matériau non pris en charge.',bevel:'Maillage multi-matériau non pris en charge.'});
+  check('Un vrai maillage multi-matériau garde ses groupes et reste refusé, chanfrein compris');
   await s.context.close()}
 
- // ---- 2. Automatic backup: reload, closed tab, emptied scene -------------------------------------------------------
+ // ---- 2. Regular autosave, recovery bar, accidental close ---------------------------------------------------------
  {const s=await session();let page=await s.open();
+  assert.equal(await bar(page).count(),0,'nothing to recover on a first visit');
   await page.locator('#tab3d').click();
   await saved(page,async()=>{await page.locator('[data-primitive="cube"]').click();await page.locator('[data-primitive="sphere"]').click()});
   await saved(page,()=>setField(page,'position.x','1.5'));
   await page.locator('#modelOutliner button').first().click();
   await tab(page,'Maillage');await page.locator('#meshMode').selectOption('face');await clickScene(page);
   await saved(page,()=>page.locator('#meshExtrude').click());
-  assert.match(await message(page),/^Face extrudée/);
-  await page.reload({waitUntil:'load'});await ready(page);
-  assert.deepEqual(s.dialogs,[],'a change already on disk does not ask before leaving');
-  assert.equal(await objects(page),2);assert.equal(await page.locator('#scene').evaluate(el=>el.classList.contains('hidden')),false,'the 3D space is shown again');
-  assert.match(await message(page),/^Travail restauré depuis la sauvegarde automatique : scène 3D \(2 objets, /);
+  const stored=await page.evaluate(()=>new Promise((res,rej)=>{const r=indexedDB.open('warlike-modeliser-autosave');r.onsuccess=()=>{const q=r.result.transaction('slots').objectStore('slots').get('native3d');q.onsuccess=()=>{r.result.close();res([q.result?.objects.length,localStorage.getItem('warlike-modeliser.autosave.v1')])}};r.onerror=rej}));
+  assert.deepEqual(stored,[2,null],'the scene is in IndexedDB, not in localStorage');
+  await page.evaluate(()=>{localStorage.setItem('warlike.hub.projects.v1','["keep"]')});
+  check('Sauvegarde automatique écrite dans IndexedDB pendant l’édition');
+  await reload(page);
+  assert.deepEqual(s.dialogs,['beforeunload'],'work that is not in a file asks before leaving');
+  assert.equal(await objects(page),0,'nothing is restored without asking');
+  assert.match(await bar(page).locator('span').textContent(),/^Travail non enregistré retrouvé \(scène 3D, 2 objet\(s\), /);
+  await restoreWork(page);
+  assert.equal(await objects(page),2);assert.equal(await page.locator('#scene').evaluate(el=>el.classList.contains('hidden')),false,'the 3D space is shown');
+  assert.equal(await message(page),'Travail restauré : scène 3D.');
   await page.locator('#modelOutliner button').nth(1).click();assert.equal(await field(page,'position.x').inputValue(),'1.5');
   await page.locator('#modelOutliner button').first().click();await tab(page,'Maillage');await openDetails(page);await page.locator('#meshInspect').click();
   assert.match(await page.locator('#meshReport').textContent(),/· 18 triangles ·/,'the extruded cube came back, not a new cube');
-  assert.equal(await page.locator('#modelUndo').isDisabled(),true,'a restored scene starts a new history');
-  check('Rechargement : scène 3D restaurée (objets, positions, maillage modifié), sans confirmation inutile');
-  // A change made just before leaving, with no time for the normal backup: kept all the same, and nothing to confirm.
-  await tab(page,'Objet');await page.locator('#modelOutliner button').first().click();await setField(page,'position.y','2.25');
-  await page.reload({waitUntil:'load'});await ready(page);
-  assert.deepEqual(s.dialogs,[],'the change is secured while leaving: no confirmation needed');
-  await page.locator('#modelOutliner button').first().click();assert.equal(await field(page,'position.y').inputValue(),'2.25');
-  check('Quitter dans l’instant qui suit une modification : modification conservée, sans confirmation');
-  await page.locator('#modelOutliner button').first().click();await setField(page,'position.z','-3');
-  await page.close({runBeforeUnload:true});await new Promise(r=>setTimeout(r,300));page=await s.open();
-  await page.locator('#modelOutliner button').first().click();assert.equal(await field(page,'position.z').inputValue(),'-3');
-  check('Onglet fermé dans l’instant qui suit une modification : modification conservée');
-  // Tab closed by accident, application opened again later.
-  await page.close({runBeforeUnload:false});page=await s.open();
-  assert.equal(await objects(page),2);assert.match(await message(page),/^Travail restauré/);
-  check('Onglet fermé puis application rouverte : scène récupérée');
-  // Undo and redo are backed up too; an emptied scene stays empty.
-  await saved(page,()=>page.locator('[data-primitive="cone"]').click());await page.locator('#scene').hover();
-  await saved(page,()=>page.keyboard.press('Control+z'));assert.equal(await objects(page),2);
-  await page.reload({waitUntil:'load'});await ready(page);assert.equal(await objects(page),2,'the undone object does not come back');
-  for(let n=await objects(page);n>0;n--){await page.locator('#modelOutliner button').first().click();await saved(page,()=>page.locator('#modelDelete').click())}
-  await page.reload({waitUntil:'load'});await ready(page);assert.equal(await objects(page),0);assert.doesNotMatch(await message(page),/restauré/);
-  check('Annulation sauvegardée ; une scène vidée reste vide après rechargement');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('warlike.hub.projects.v1')),'["keep"]','other stored data untouched');
+  check('Rechargement : barre Restaurer / Ignorer, puis scène restaurée (objets, positions, maillage modifié) ; autres données locales intactes');
+  // Uninterrupted editing: a change every 250 ms never lets the 700 ms pause happen; writes still occur on the way.
+  await tab(page,'Objet');await page.locator('#modelOutliner button').first().click();
+  await page.waitForTimeout(900);const stamp=()=>page.evaluate(()=>document.documentElement.dataset.backupSaved||'');const start=await stamp();let during=0,last=start;
+  for(let i=1;i<=28;i++){await setField(page,'position.z',String(i/10));await page.waitForTimeout(250);const now=await stamp();if(now!==last){during++;last=now}}
+  assert.ok(during>=1,'at least one write happened while the edits kept coming ('+during+')');
+  check('Édition continue de 7 s sans pause : '+during+' écriture(s) pendant l’édition, sans attendre la fin');
+  // A change made in the instant before leaving.
+  await setField(page,'position.y','2.25');
+  await reload(page);await restoreWork(page);
+  await page.locator('#modelOutliner button').first().click();assert.deepEqual([await field(page,'position.y').inputValue(),await field(page,'position.z').inputValue()],['2.25','2.8']);
+  check('Quitter dans l’instant qui suit une modification : modification retrouvée');
+  // Tab closed, application opened again later.
+  await setField(page,'position.y','-1');await page.close({runBeforeUnload:false});page=await s.open();
+  assert.equal(await objects(page),0);await restoreWork(page);
+  await page.locator('#modelOutliner button').first().click();assert.equal(await objects(page),2);
+  check('Onglet fermé puis application rouverte : récupération proposée et scène retrouvée');
+  // The offer is not answered and new work is started: Restaurer asks before replacing it, and brings the old work back.
+  await saved(page,()=>setField(page,'position.x','7'));await reload(page);await bar(page).waitFor({state:'visible'});
+  await page.locator('#tab3d').click();await saved(page,()=>page.locator('[data-primitive="cone"]').click());assert.equal(await objects(page),1);
+  s.dialogs.length=0;await restoreWork(page);
+  assert.deepEqual(s.dialogs,['confirm'],'replacing work in progress is confirmed');assert.equal(await objects(page),2);
+  await page.locator('#modelOutliner button').first().click();assert.equal(await field(page,'position.x').inputValue(),'7');
+  check('Offre laissée sans réponse puis nouveau travail : l’ancien travail n’est pas écrasé, Restaurer demande avant de remplacer');
+  // Ignorer discards the found work for good; work saved in a file is not offered again.
+  await saved(page,()=>setField(page,'position.x','8'));await reload(page);await bar(page).waitFor({state:'visible'});await page.locator('#recoveryIgnore').click();await bar(page).waitFor({state:'detached'});
+  await reload(page);assert.deepEqual([await bar(page).count(),await objects(page)],[0,0]);
+  await page.locator('#tab3d').click();await saved(page,()=>page.locator('[data-primitive="cube"]').click());
+  await tab(page,'Fichiers');const [file]=await Promise.all([page.waitForEvent('download'),page.locator('#modelSave').click()]);assert.ok(file.suggestedFilename().endsWith('.modeliser3d.json'));
+  s.dialogs.length=0;await page.waitForTimeout(300);await reload(page);assert.deepEqual([s.dialogs,await bar(page).count()],[[],0],'work saved in a file: no warning, no offer');
+  check('Ignorer écarte le travail retrouvé ; un travail enregistré dans un fichier n’est plus proposé');
   await s.context.close()}
 
- // ---- 3. 2D image backup, and project files from before this lot ---------------------------------------------------
+ // ---- 3. 2D image, and project files from before this lot ----------------------------------------------------------
  {const s=await session(),page=await s.open();
   const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=96;c.height=64;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,96,64);x.fillStyle='#c0392b';x.fillRect(24,16,48,32);return c.toDataURL('image/png').split(',')[1]});
   const image=path.join(temp,'badge.png');await writeFile(image,Buffer.from(png,'base64'));
   await saved(page,()=>page.locator('#file').setInputFiles(image));
   await saved(page,()=>page.locator('#flipX').click());await saved(page,()=>page.locator('#rotate90').click());
-  const pixels=()=>page.evaluate(async()=>{const data=await new Promise((res,rej)=>{const r=indexedDB.open('warlike-modeliser-autosave');r.onsuccess=()=>{const q=r.result.transaction('slots').objectStore('slots').get('project2d');q.onsuccess=()=>{r.result.close();res(q.result)};q.onerror=rej};r.onerror=rej});const img=new Image();img.src=data.edited;await img.decode();return [img.width,img.height,data.name]});
-  assert.deepEqual(await pixels(),[64,96,'badge']);
-  await page.reload({waitUntil:'load'});await ready(page);
-  await page.waitForFunction(()=>/^Travail restauré depuis la sauvegarde automatique : image 2D/.test(document.querySelector('#message').textContent));
+  await page.locator('#tab3d').click();await saved(page,()=>page.locator('[data-primitive="cylinder"]').click());
+  await reload(page);assert.deepEqual(s.dialogs,['beforeunload']);
+  assert.match(await bar(page).locator('span').textContent(),/\(scène 3D, 1 objet\(s\), [^;]+ ; image 2D, [^)]+\)\.$/);
+  await restoreWork(page);assert.equal(await message(page),'Travail restauré : scène 3D et image 2D.');
+  assert.equal(await objects(page),1);await page.locator('#tab2d').click();
   assert.match(await page.locator('#dimensions').textContent(),/édité en 64 × 96/);assert.equal(await page.locator('#name').inputValue(),'badge');
-  assert.equal(await page.locator('#canvas').evaluate(el=>el.classList.contains('hidden')),false);
-  check('Image 2D : modifications restaurées après rechargement (taille après rotation, nom)');
+  check('Image 2D et scène 3D retrouvées ensemble (taille après rotation, nom)');
+  // 2D only, then saved in a file: nothing more to offer.
+  await saved(page,()=>page.locator('#flipY').click());
+  const [project]=await Promise.all([page.waitForEvent('download'),page.locator('#projectSave').click()]);
+  const project2d=JSON.parse(await readFile(await project.path(),'utf8'));assert.deepEqual(Object.keys(project2d),['schema','name','source','edited','settings']);assert.equal(project2d.schema,'warlike.modeliser.project.v1');
+  await page.locator('#projectFile').setInputFiles(await project.path());await page.waitForFunction(()=>document.querySelector('#message').textContent==='Projet ouvert.');
   // A native 3D project written before MD.FIX.01 (same schema, a cube saved with Three.js' grouped box).
   const old={schema:'warlike.modeliser.native.v1',objects:[{kind:'cube',name:'ancien cube',skinWeights:null,boneKeys:null,rig:null,keyframes:[],collection:'',position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],color:10139343,pbr:{roughness:.65,metalness:0,emissive:0,emissiveIntensity:1,opacity:1}}]};
   const oldFile=path.join(temp,'ancien.modeliser3d.json');await writeFile(oldFile,JSON.stringify(old));
-  await saved(page,()=>page.locator('#modelFile').setInputFiles(oldFile));
+  await page.locator('#modelFile').setInputFiles(oldFile);
   await page.waitForFunction(()=>document.querySelector('#message').textContent==='Modèle ouvert.');assert.equal(await objects(page),1);
+  s.dialogs.length=0;await page.waitForTimeout(300);await reload(page);assert.deepEqual([s.dialogs,await bar(page).count()],[[],0],'files just opened are not unsaved work');
+  await page.locator('#modelFile').setInputFiles(oldFile);await page.waitForFunction(()=>document.querySelector('#message').textContent==='Modèle ouvert.');
   await tab(page,'Maillage');await page.locator('#meshMode').selectOption('face');await clickScene(page);await page.locator('#meshExtrude').click();
   assert.match(await message(page),/^Face extrudée/,'an old cube can be extruded');
+  await page.locator('#meshMode').selectOption('edge');await clickScene(page,.01,.01);await openDetails(page);await page.locator('button',{hasText:'Chanfreiner'}).click();assert.equal(await message(page),'Chanfrein appliqué.');
   await tab(page,'Fichiers');const [file]=await Promise.all([page.waitForEvent('download'),page.locator('#modelSave').click()]);
   const written=JSON.parse(await readFile(await file.path(),'utf8'));
   assert.deepEqual([written.schema,Object.keys(written),written.objects.length,written.objects[0].name],['warlike.modeliser.native.v1',['schema','objects'],1,'ancien cube']);
-  const [project]=await Promise.all([page.waitForEvent('download'),(async()=>{await page.locator('#tab2d').click();await page.locator('#projectSave').click()})()]);
-  const project2d=JSON.parse(await readFile(await project.path(),'utf8'));assert.deepEqual(Object.keys(project2d),['schema','name','source','edited','settings']);assert.equal(project2d.schema,'warlike.modeliser.project.v1');
-  await page.locator('#projectFile').setInputFiles(await project.path());await page.waitForFunction(()=>document.querySelector('#message').textContent==='Projet ouvert.');
-  check('Anciens projets : fichier 3D d’avant le lot ouvert et modifiable ; formats de fichiers 3D et 2D inchangés');
+  check('Anciens projets : fichier 3D d’avant le lot ouvert, extrudé et chanfreiné ; formats de fichiers 3D et 2D inchangés');
   await s.context.close()}
 
  // ---- 4. Keyboard ----------------------------------------------------------------------------------------------
@@ -152,7 +177,16 @@ try{
   await page.keyboard.press('s');assert.equal(await gizmo(page),'scale');
   await page.keyboard.press('g');assert.equal(await gizmo(page),'translate');
   await page.locator('#modelSnap').check();await page.keyboard.press('r');assert.equal(await gizmo(page),'rotate','after ticking a checkbox');
-  check('G, R, S répondent après un clic sur un bouton ou une case');
+  // The Outliner has the focus (an object was just picked in the list).
+  await page.locator('#modelOutliner button').first().click();
+  await page.keyboard.press('s');assert.equal(await gizmo(page),'scale','right after a click in the Outliner');
+  // … and when the keyboard focus sits on an entry of the list (reached with Tab).
+  await page.locator('#modelOutliner button').first().focus();assert.equal(await page.evaluate(()=>document.activeElement.closest('#modelOutliner')!==null),true);
+  await page.keyboard.press('r');assert.equal(await gizmo(page),'rotate');await page.keyboard.press('s');assert.equal(await gizmo(page),'scale');await page.keyboard.press('g');assert.equal(await gizmo(page),'translate');await page.keyboard.press('r');assert.equal(await gizmo(page),'rotate');
+  await page.locator('#modelOutliner button').first().focus();await page.keyboard.press('Delete');assert.equal(await objects(page),1,'Suppr from the Outliner');
+  await page.keyboard.press('Control+z');assert.equal(await objects(page),2,'Ctrl+Z after the Outliner');
+  await page.locator('#modelOutliner button').first().focus();await page.keyboard.press('Control+y');assert.equal(await objects(page),1);await page.keyboard.press('Control+z');assert.equal(await objects(page),2);
+  check('G, R, S répondent après un clic sur un bouton ou une case ; G, R, S, Suppr, Ctrl+Z et Ctrl+Y répondent quand l’Outliner a le focus');
   // Typing in a field never reaches the 3D shortcuts.
   await page.keyboard.press('g');
   await field(page,'position.x').click();await page.keyboard.type('3');await page.keyboard.press('r');await page.keyboard.press('s');await page.keyboard.press('Delete');
@@ -162,7 +196,9 @@ try{
   assert.deepEqual([await page.locator('#objectGroupName').inputValue(),await gizmo(page),await objects(page)],['grs','translate',2]);
   const undoable=await page.locator('#modelUndo').isDisabled();await page.keyboard.press('Control+z');
   assert.deepEqual([await objects(page),await page.locator('#modelUndo').isDisabled()],[2,undoable],'Ctrl+Z in a field leaves the scene alone');assert.notEqual(await page.locator('#objectGroupName').inputValue(),'grs','the field got its own undo');
-  await page.locator('#meshMode').focus();await page.keyboard.press('s');assert.equal(await gizmo(page),'translate','a letter typed in a list does not trigger the scale shortcut (whether the browser type-ahead picks an entry depends on its build)');
+  await page.locator('#meshMode').focus();await page.keyboard.press('s');assert.equal(await gizmo(page),'translate','a letter typed in a list is not a 3D shortcut');
+  // Whether the letter picks an entry (S: Sommet) depends on the browser build; the list is either untouched or on that entry.
+  assert.ok(['object','vertex'].includes(await page.locator('#meshMode').inputValue()));
   await page.locator('#meshMode').selectOption('object');assert.equal(await field(page,'position.x').inputValue(),'3');await page.locator('#meshMode').focus();
   await page.keyboard.press('Control+z');assert.equal(await field(page,'position.x').inputValue(),'0','Ctrl+Z still answers while a list has the focus');await page.keyboard.press('Control+y');assert.equal(await field(page,'position.x').inputValue(),'3');
   check('Saisie dans un champ ou une liste : aucun raccourci 3D déclenché, Ctrl+Z reste celui du champ');
@@ -189,22 +225,31 @@ try{
   check('Ctrl+Z agit sur l’espace affiché : la 3D en 3D, l’image en 2D');
   await s.context.close()}
 
- // ---- 5. Local storage partly or fully refused ----------------------------------------------------------------
+ // ---- 5. IndexedDB missing, IndexedDB failing during the session, no storage at all ---------------------------------
  {const s=await session();await s.context.addInitScript(()=>{Object.defineProperty(window,'indexedDB',{value:undefined})});const page=await s.open();
   await page.locator('#tab3d').click();await page.locator('[data-primitive="cube"]').click();await page.locator('[data-primitive="cone"]').click();
-  await page.waitForFunction(()=>/^Sauvegarde automatique impossible/.test(document.querySelector('#message').textContent));
-  await page.reload({waitUntil:'load'});await ready(page);
-  assert.deepEqual([s.dialogs,await objects(page)],[[],2],'without IndexedDB the scene is kept by the urgent copy');
-  check('IndexedDB indisponible : message clair, scène tout de même conservée au rechargement');
+  await page.waitForFunction(()=>/^IndexedDB indisponible/.test(document.querySelector('#message').textContent));
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('warlike-modeliser.autosave.v1')).objects.length),2,'the fallback copy is written during editing');
+  await reload(page);await restoreWork(page);assert.equal(await objects(page),2);
+  check('IndexedDB absent : message clair, sauvegarde de secours pendant l’édition, récupération au retour');
+  await s.context.close()}
+ {const s=await session(),page=await s.open();
+  await page.locator('#tab3d').click();await saved(page,()=>page.locator('[data-primitive="cube"]').click());
+  await page.evaluate(()=>{IDBFactory.prototype.open=()=>{throw new DOMException('gone','UnknownError')}});
+  await page.locator('[data-primitive="sphere"]').click();await page.locator('[data-primitive="plane"]').click();
+  await page.waitForFunction(()=>/^IndexedDB indisponible/.test(document.querySelector('#message').textContent));
+  await page.context().addInitScript(()=>{});await reload(page);await restoreWork(page);
+  assert.equal(await objects(page),3,'the newest state wins over the older IndexedDB copy');
+  check('IndexedDB en panne en cours de session : bascule sur la sauvegarde de secours, dernier état retrouvé');
   await s.context.close()}
  {const s=await session();await s.context.addInitScript(()=>{Object.defineProperty(window,'indexedDB',{value:undefined});Storage.prototype.setItem=()=>{throw new DOMException('refused','QuotaExceededError')}});const page=await s.open();
   await page.locator('#tab3d').click();await page.locator('[data-primitive="cube"]').click();
   await page.waitForFunction(()=>/^Sauvegarde automatique impossible/.test(document.querySelector('#message').textContent));
-  assert.match(await message(page),/enregistre ton travail dans un fichier\.$/);
-  await page.reload({waitUntil:'load'});await ready(page);assert.deepEqual(s.dialogs,['beforeunload']);
+  assert.match(await message(page),/Enregistre ton travail dans un fichier\.$/);
+  await reload(page);assert.deepEqual(s.dialogs,['beforeunload']);
   check('Aucun stockage local : message clair et confirmation avant de quitter');
   await s.context.close()}
 
  assert.deepEqual(errors,[],'unexpected JavaScript errors');
- console.log('PASS: MD.FIX.01 — '+checks.length+' vérifications');
+ console.log('PASS: MD.FIX.01b — '+checks.length+' vérifications');
 }finally{await browser.close();await rm(temp,{recursive:true,force:true})}
