@@ -42,8 +42,8 @@ try{
  await page.locator('#modelUndo').click();
  check('Déplacer la sélection agit sur tous les sommets choisis, annulable');
  // Escape clears; a click in the empty space clears.
- await page.keyboard.press('Escape');assert.match(await text(),/Aucun élément/);assert.equal(await orange(),none);
- await page.mouse.click(cx,cy);await page.mouse.click(b.x+8,b.y+8);await page.waitForTimeout(150);assert.match(await text(),/Aucun élément/);
+ await page.keyboard.press('Escape');assert.match(await text(),/Aucune sélection/);assert.equal(await orange(),none);
+ await page.mouse.click(cx,cy);await page.mouse.click(b.x+8,b.y+8);await page.waitForTimeout(150);assert.match(await text(),/Aucune sélection/);
  check('Échap et clic dans le vide vident la sélection');
  assert.deepEqual(errors,[]);console.log('PASS: MD.FIX.03 — '+checks.length+' vérifications');
 }finally{await browser.close()}
