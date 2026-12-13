@@ -5,7 +5,9 @@ export function validateTopologyInput(g){
  if(!p||p.itemSize!==3||p.count<3||p.count>100000||!Array.from(p.array).every(Number.isFinite))throw Error('Positions invalides.');
  if(u&&(u.itemSize!==2||u.count!==p.count||!Array.from(u.array).every(Number.isFinite)))throw Error('UV invalides.');
  if(Object.keys(g.attributes).some(k=>!['position','normal','uv'].includes(k))||Object.values(g.morphAttributes||{}).some(a=>a.length))throw Error('Attributs de maillage non pris en charge par cette opération.');
- if(g.groups?.some(x=>x.materialIndex!==0))throw Error('Maillage multi-matériau non pris en charge.');
+ // Three.js primitives (box, cylinder, cone) carry one face group per part, all drawn with the same single material. The
+ // workspace marks its geometries `materialSlots=1`; any other geometry whose groups use another slot is truly multi-material.
+ if(g.userData?.materialSlots!==1&&g.groups?.some(x=>x.materialIndex!==0))throw Error('Maillage multi-matériau non pris en charge.');
  const indices=g.index?Array.from(g.index.array):Array.from({length:p.count},(_,i)=>i);
  if(indices.length%3||indices.length>600000||indices.some(i=>!Number.isInteger(i)||i<0||i>=p.count))throw Error('Indices invalides.');
  return indices;

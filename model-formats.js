@@ -34,7 +34,7 @@ export async function readModel(file){
   else if(ext==='stl')root=new THREE.Mesh(new STLLoader().parse(data),new THREE.MeshStandardMaterial());
   else throw Error('Format non pris en charge.');
   root.updateMatrixWorld(true);root.traverse(o=>{if(!o.isMesh)return;if(o.isSkinnedMesh||o.isInstancedMesh||o.morphTargetInfluences?.length||Array.isArray(o.material))throw Error('Seuls les maillages statiques à matériau unique sont acceptés.');
-   const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);out.push({name:o.name||file.name,geometry:g,color:o.material?.color?.getHex()??0x9ab6cf})});
+   const g=o.geometry.clone();g.userData.materialSlots=1;g.applyMatrix4(o.matrixWorld);out.push({name:o.name||file.name,geometry:g,color:o.material?.color?.getHex()??0x9ab6cf})});
  }
  if(!out.length||out.length>500)throw Error('Aucun maillage ou trop d’objets.');
  let total=0;for(const item of out){const g=item.geometry,p=g.attributes.position;if(!p||p.itemSize!==3||p.count<3||p.count>100000||!Array.from(p.array).every(Number.isFinite))throw Error('Géométrie invalide.');if(!g.index){if(p.count%3)throw Error('Triangles invalides.');g.setIndex(Array.from({length:p.count},(_,i)=>i))}if(g.index.count%3||g.index.count>600000)throw Error('Topologie invalide.');total+=p.count;if(total>300000)throw Error('Budget de sommets dépassé.');g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere()}

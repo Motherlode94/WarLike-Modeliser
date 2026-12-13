@@ -15,3 +15,11 @@ test('MD.08 rejects discarded attributes and invalid indices or UVs',()=>{
  assert.throws(()=>validateTopologyInput(bad),/Indices/);
  assert.throws(()=>validateTopologyOutput([0,0,0,1,0,0,0,1,0],[0,0],[0,1,2]),/topologique/);
 });
+test('MD.FIX.01 primitive face groups are one material; real multi-material meshes stay refused',()=>{
+ const box=fixture();box.groups=[{start:0,count:3,materialIndex:0},{start:3,count:3,materialIndex:1}];
+ assert.throws(()=>validateTopologyInput(box),/multi-matériau/,'unmarked geometry with several slots is multi-material');
+ box.userData={materialSlots:1};
+ assert.deepEqual(validateTopologyInput(box),[0,1,2],'a workspace primitive (single material) passes');
+ const real=fixture();real.userData={materialSlots:2};real.groups=[{materialIndex:0},{materialIndex:1}];
+ assert.throws(()=>validateTopologyInput(real),/multi-matériau/);
+});
