@@ -116,7 +116,7 @@ export function bindWorkProtection({workspace,image=null,setSpace,notify,storage
   if(!foundScene&&!foundImage)return null;
   const forget=()=>Promise.all([slots.sceneFound.delete(),slots.imageFound.delete()]);
   const bar=doc.createElement('div');bar.id='recoveryBar';bar.setAttribute('role','alert');
-  bar.style.cssText='position:fixed;left:50%;top:58px;transform:translateX(-50%);width:max-content;max-width:min(640px,calc(100vw - 24px));flex-wrap:wrap;z-index:60;display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:8px;background:#1d2733;color:#fff;border:1px solid #4cc9f0;font:13px system-ui;box-shadow:0 6px 24px rgba(0,0,0,.45)';
+  bar.style.cssText='position:fixed;left:50%;top:92px;transform:translateX(-50%);width:max-content;max-width:min(640px,calc(100vw - 24px));flex-wrap:wrap;z-index:60;display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:8px;background:#1d2733;color:#fff;border:1px solid #4cc9f0;font:13px system-ui;box-shadow:0 6px 24px rgba(0,0,0,.45)';
   const parts=[];if(foundScene)parts.push('scène 3D, '+foundScene.objects.length+' objet(s), '+time(foundScene.savedAt));if(foundImage)parts.push('image 2D, '+time(foundImage.savedAt));
   const text=doc.createElement('span');text.textContent='Travail non enregistré retrouvé ('+parts.join(' ; ')+').';
   const restore=doc.createElement('button');restore.type='button';restore.textContent='Restaurer';restore.id='recoveryRestore';

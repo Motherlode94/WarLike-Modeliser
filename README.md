@@ -96,3 +96,16 @@ Enregistrer une variante locale produit un GLB distinct dans IndexedDB, avec ide
 
 Test navigateur (serveur local sur le port 8765) : `node tests/browser-md-fix01b.mjs`. Hors ligne : `WARLIKE_THREE_DIR` (dossier du paquet `three`) et `WARLIKE_CHROMIUM`.
 
+
+### MD.FIX.02 — Interface et ergonomie
+
+- **Mises à jour** : l'annonce WarLike est une pastille dans la barre supérieure (ouvrable au clavier) ; elle ne flotte plus par-dessus l'Inspector. Seul Modeliser est concerné : `warlike-update-status.css`, commun aux logiciels WarLike, n'est pas modifié.
+- **Outils et modes** : un outil qui ne peut pas servir dans le mode actif est grisé, reste atteignable au clavier, et son infobulle nomme le mode nécessaire. Cliquer dessus l'explique ; le mode n'est jamais changé à la place de l'utilisateur.
+- **Sélection** : le mode Triangle annonce « 1 triangle sélectionné (3 sommets) », le mode Arête « 1 arête sélectionnée », le mode Sommet « 1 sommet sélectionné ». La sélection reste par triangle ; la vraie édition par face est le lot MD.FIX.03.
+- **Outliner** : une ligne par objet ; le focus clavier reste dans la liste après un choix.
+- **Messages** : affichés quelques secondes sur la vue puis effacés ; le dernier reste dans la barre de titre de la vue, sur une ligne. Export OBJ/STL et « Analyser » confirment leur résultat.
+- **Panneaux** : la largeur choisie est conservée telle quelle ; une fenêtre étroite affiche des panneaux plus étroits sans réécrire ce choix. Mêmes clés de stockage qu'avant (`warlike.modeliser.panels.v1`, `warlike-modeliser.theme`).
+- **Petites fenêtres** : aucun contrôle hors écran de 1024×640 à 360×640 ; sous 600 px de large, la page défile en 3D et la vue garde une hauteur utilisable.
+
+Test : `node tests/browser-md-fix02.mjs` (10 vérifications, mêmes variables d'environnement que `browser-md-fix01b.mjs`).
+
