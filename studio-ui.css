@@ -45,3 +45,6 @@ body:has(#nativeModelTools:not(.hidden)) .layout{grid-template-columns:minmax(19
 #nativeModelInspector,#nativeModelTools{padding-bottom:56px}
 button:disabled{opacity:.45;cursor:not-allowed}
 #message:empty{display:none}
+/* MD.FIX.03b — rectangle of Box Select */
+.model-box-select{position:fixed;z-index:60;border:1px dashed #ffaa22;background:rgba(255,170,34,.14);pointer-events:none}
+.model-box-select[hidden]{display:none}

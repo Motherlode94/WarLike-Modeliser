@@ -19,7 +19,7 @@ try{
  assert.match(await text(),/Mode Objet/);assert.ok(await page.locator('#meshExtrude').isDisabled());
  await page.locator('#meshMode').selectOption('face');assert.match(await text(),/Aucun élément/);assert.ok(await page.locator('#meshExtrude').isDisabled());
  const b=await page.locator('#scene').boundingBox();await page.mouse.click(b.x+b.width/2,b.y+b.height/2);await page.waitForTimeout(200);
- assert.equal(await text(),'1 triangle sélectionné (3 sommets)');assert.ok(await page.locator('#meshExtrude').isEnabled(),'extrude is on once a triangle is picked');
+ assert.equal(await text(),'1 quad sélectionné (4 sommets)');assert.ok(await page.locator('#meshExtrude').isEnabled(),'extrude is on once a triangle is picked');
  await page.locator('#meshMode').selectOption('vertex');await page.mouse.click(b.x+b.width/2,b.y+b.height/2);await page.waitForTimeout(200);assert.equal(await text(),'1 sommet sélectionné');
  await page.locator('#meshMode').selectOption('object');assert.ok(await page.locator('#meshExtrude').isDisabled(),'back in Object mode the element tools are off again');
  check('Maillage : le texte suit le mode (objet, sommet, triangle) et les outils d’éléments restent éteints tant que rien n’est choisi');

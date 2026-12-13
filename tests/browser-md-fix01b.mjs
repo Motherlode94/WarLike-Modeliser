@@ -49,7 +49,8 @@ try{
    r.lod=await run('object',()=>page.locator('button',{hasText:'Générer LOD1'}).click());
    assert.match(r.extrude[0],/^Face extrudée/,primitive+' extrude: '+r.extrude[0]);
    assert.equal(r.inset[0],'Inset appliqué.',primitive+' inset');
-   assert.equal(r.bevel[0],'Chanfrein appliqué.',primitive+' bevel: '+r.bevel[0]);
+   // A plane is one quad: all its edges are on the border and the diagonal is no longer an edge of any face — nothing to chamfer, said plainly.
+   if(primitive==='plane')assert.match(r.bevel[0],/Arête intérieure entre deux faces requise/,'plane bevel: '+r.bevel[0]);else assert.equal(r.bevel[0],'Chanfrein appliqué.',primitive+' bevel: '+r.bevel[0]);
    assert.match(r.lod[0],/^LOD créés/,primitive+' LOD: '+r.lod[0]);assert.equal(r.lod[1],3,primitive+' LOD adds two objects');
   }
   check('Extrude, Inset, Bevel et LOD réussissent sur cube, sphère, cylindre, cône et plan');
@@ -99,7 +100,7 @@ try{
   assert.equal(await message(page),'Travail restauré : scène 3D.');
   await page.locator('#modelOutliner button').nth(1).click();assert.equal(await field(page,'position.x').inputValue(),'1.5');
   await page.locator('#modelOutliner button').first().click();await tab(page,'Maillage');await openDetails(page);await page.locator('#meshInspect').click();
-  assert.match(await page.locator('#meshReport').textContent(),/· 18 triangles ·/,'the extruded cube came back, not a new cube');
+  assert.match(await page.locator('#meshReport').textContent(),/· 20 triangles ·/,'the extruded cube came back, not a new cube');
   assert.equal(await page.evaluate(()=>localStorage.getItem('warlike.hub.projects.v1')),'["keep"]','other stored data untouched');
   check('Rechargement : barre Restaurer / Ignorer, puis scène restaurée (objets, positions, maillage modifié) ; autres données locales intactes');
   // Uninterrupted editing: a change every 250 ms never lets the 700 ms pause happen; writes still occur on the way.

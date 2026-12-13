@@ -39,3 +39,4 @@ jobs:
           node tests/browser-md-fix01b.mjs
           node tests/browser-md-fix02.mjs
           node tests/browser-md-fix03.mjs
+          node tests/browser-md-fix03b.mjs
