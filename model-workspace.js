@@ -87,8 +87,10 @@ export function createModelWorkspace({scene,camera,renderer,orbit,notify}){
  for(const type of ['pointerup','pointercancel','lostpointercapture'])renderer.domElement.addEventListener(type,e=>{if(sculptStroke){endSculpt();e.stopImmediatePropagation()}},true);
  const markers=new THREE.Group();scene.add(markers);
  function clearMarkers(){for(const o of [...markers.children]){markers.remove(o);o.geometry.dispose();o.material.dispose()}}
- function setEditMode(mode){stopWeights();stopUV();modifierPreview.clear();endSculpt();editMode=mode;picked=[];clearMarkers();transform.detach();if(enabled&&selected&&mode==='object'&&!paintToggle.checked)transform.attach(selected);document.getElementById('meshSelection').textContent='Aucune sélection'}
- function showSelection(ids){picked=ids;clearMarkers();if(!selected)return;const p=selected.geometry.attributes.position;for(const i of ids){const o=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),new THREE.MeshBasicMaterial({color:0xffaa22,depthTest:false}));o.position.copy(selected.localToWorld(new THREE.Vector3().fromBufferAttribute(p,i)));markers.add(o)}document.getElementById('meshSelection').textContent=ids.length+' sommet(s) sélectionné(s)'}
+ function setEditMode(mode){stopWeights();stopUV();modifierPreview.clear();endSculpt();editMode=mode;picked=[];clearMarkers();transform.detach();if(enabled&&selected&&mode==='object'&&!paintToggle.checked)transform.attach(selected);document.getElementById('meshSelection').textContent='Aucune sélection';syncToolModes()}
+ // What is selected, in the words of the current mode. The Triangle mode picks one triangle (three vertices).
+ function selectionLabel(n){if(!n)return 'Aucune sélection';if(editMode==='face')return n===3?'1 triangle sélectionné (3 sommets)':Math.floor(n/3)+' triangle(s) sélectionné(s)';if(editMode==='edge')return n===2?'1 arête sélectionnée (2 sommets)':n+' sommets sélectionnés';return n===1?'1 sommet sélectionné':n+' sommets sélectionnés'}
+ function showSelection(ids){picked=ids;clearMarkers();if(!selected)return;const p=selected.geometry.attributes.position;for(const i of ids){const o=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),new THREE.MeshBasicMaterial({color:0xffaa22,depthTest:false}));o.position.copy(selected.localToWorld(new THREE.Vector3().fromBufferAttribute(p,i)));markers.add(o)}document.getElementById('meshSelection').textContent=selectionLabel(ids.length)}
  function pickMesh(hit){if(!hit?.face){showSelection([]);return}const p=selected.geometry.attributes.position,ids=[hit.face.a,hit.face.b,hit.face.c];const point=selected.worldToLocal(hit.point.clone());showSelection(pickTriangleElement(ids,ids.map(i=>new THREE.Vector3().fromBufferAttribute(p,i).toArray()),point.toArray(),editMode))}
  document.getElementById('meshMode').onchange=e=>setEditMode(e.target.value);
  document.getElementById('meshMove').onclick=()=>{if(!selected||!picked.length)return;if(selected.userData.rig)return notify('Déplacement de sommets réservé aux maillages statiques.');const delta=['X','Y','Z'].map(a=>Number(document.getElementById('meshDelta'+a).value));if(!delta.every(v=>Number.isFinite(v)&&Math.abs(v)<=1000))return notify('Déplacement invalide.');if(delta.every(v=>v===0))return;checkpoint();const p=selected.geometry.attributes.position;const originals=picked.map(i=>new THREE.Vector3().fromBufferAttribute(p,i));for(let i=0;i<p.count;i++){const v=new THREE.Vector3().fromBufferAttribute(p,i);if(originals.some(o=>o.distanceToSquared(v)<1e-12))p.setXYZ(i,v.x+delta[0],v.y+delta[1],v.z+delta[2])}p.needsUpdate=true;selected.geometry.computeVertexNormals();selected.geometry.computeBoundingSphere();selected.geometry.computeBoundingBox();showSelection(picked)};
@@ -181,5 +183,22 @@ export function createModelWorkspace({scene,camera,renderer,orbit,notify}){
  const skinPreview=bindSkinPreview({scene,getSelected:()=>selected,notify,checkpoint,getPicked:()=>picked.slice()});
  const boneKeys=bindBoneKeys({getSelected:()=>selected,checkpoint,notify,onPose:(o,pose)=>skinPreview.previewPose(o,pose)});
  const rigPlayback=bindRigPlayback({scene,getSelected:()=>selected,notify});
+ // MD.FIX.02 — each mesh tool names the modes in which it can work. Outside them it is greyed (aria-disabled, so it
+ // stays reachable and its tooltip is read), and a click explains which mode to pick. The mode is never changed for the user.
+ const MODE_NAMES={object:'Objet',vertex:'Sommet',edge:'Arête',face:'Triangle',sculpt:'Sculpture'};
+ const modeTools=[
+  [document.getElementById('meshMove'),['vertex','edge','face']],[document.getElementById('meshExtrude'),['face']],[insetButton,['face']],
+  [splitButton,['edge']],[stripButton,['edge']],[slidePanel.querySelector('button'),['edge']],[bevelPanel.querySelector('button'),['edge']],[quadCut,['edge']],
+  [weldButton,['object']],[boolPanel.querySelector('button'),['object']],[lodButton,['object']],[atlasButton,['object']],
+  [document.getElementById('meshClean'),['object']],[document.getElementById('meshSubdivide'),['object']],[document.getElementById('modelMirror'),['object']],[document.getElementById('modelArray'),['object']]
+ ].filter(([el])=>el);
+ const needs=modes=>modes.map(m=>MODE_NAMES[m]).join(modes.length>2?', ':' ou ');
+ for(const [el,modes] of modeTools){
+  el.dataset.needsMode=modes.join(' ');el.dataset.baseTitle=el.title||'';
+  el.addEventListener('click',e=>{if(el.getAttribute('aria-disabled')!=='true')return;e.preventDefault();e.stopImmediatePropagation();notify('« '+el.textContent.trim()+' » fonctionne en mode '+needs(modes)+'. Choisis ce mode dans la liste « Mode ».')},true);
+ }
+ function syncToolModes(){for(const [el,modes] of modeTools){const ok=modes.includes(editMode);el.setAttribute('aria-disabled',String(!ok));el.title=ok?el.dataset.baseTitle:'Disponible en mode '+needs(modes)+' (mode actuel : '+MODE_NAMES[editMode]+')'}
+  for(const id of ['sculptBrush','sculptRadius','sculptStrength']){const el=document.getElementById(id);if(el){el.disabled=editMode!=='sculpt';el.title=editMode==='sculpt'?'':'Disponible en mode Sculpture'}}}
+ syncToolModes();
  setEnabled(false);updateHistory();return {group,add,select,setEnabled,serialize,restore,onChange:fn=>{changeListeners.push(fn)},onDirty:fn=>{changeListeners.push(fn)},touch:changed,isDirty:()=>dirty,markClean:()=>{dirty=false},assertTexturesReady:()=>{texturePaint.assertReady(group.children);pbrMaps.assertReady(group.children)}};
 }
