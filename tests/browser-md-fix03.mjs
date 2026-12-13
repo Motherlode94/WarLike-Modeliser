@@ -18,11 +18,11 @@ try{
  const none=await orange();
  // Face: tinted triangle and outline.
  await page.locator('#meshMode').selectOption('face');await page.mouse.click(cx,cy);await page.waitForTimeout(200);
- const face=await orange();assert.ok(face>none+400,'a picked triangle is tinted ('+none+' -> '+face+')');
+ const face=await orange();assert.ok(face>none+400,'a picked face is tinted ('+none+' -> '+face+')');
  // Edge: a line.
  await page.locator('#meshMode').selectOption('edge');await page.mouse.click(cx+60,cy+3);await page.waitForTimeout(200);
  const edge=await orange();assert.match(await text(),/arête/);assert.ok(edge>none+40&&edge<face,'a picked edge is a line, thinner than a face ('+edge+')');
- check('Face : triangle teinté et contour ; arête : segment visible, plus fin qu’une face');
+ check('Face : polygone teinté et contour ; arête : segment visible, plus fin qu’une face');
  // Vertices: Shift adds, Shift on a picked vertex removes, a plain click replaces.
  await page.locator('#meshMode').selectOption('vertex');
  await page.mouse.click(cx-50,cy-30);await page.waitForTimeout(150);assert.equal(await text(),'1 sommet sélectionné');

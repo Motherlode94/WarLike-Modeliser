@@ -70,3 +70,7 @@ aside input,aside select,aside button{max-width:100%}
 @media(max-width:480px){header{gap:4px}header h1{font-size:14px}.themeSelector{font-size:0}.themeSelector select{font-size:12px}}
 /* Small windows, 3D space: the page scrolls and the viewport keeps a usable height (it used to shrink to a few pixels). */
 @media(max-width:600px){body:has(#nativeModelTools:not(.hidden)){height:auto;min-height:100dvh;overflow-y:auto}body:has(#nativeModelTools:not(.hidden)) .layout{flex:none}body:has(#nativeModelTools:not(.hidden)) .stage{flex:none;height:max(380px,62dvh);min-height:0}}
+
+/* MD.FIX.03b — rectangle of Box Select */
+.model-box-select{position:fixed;z-index:60;border:1px dashed #ffaa22;background:rgba(255,170,34,.14);pointer-events:none}
+.model-box-select[hidden]{display:none}
