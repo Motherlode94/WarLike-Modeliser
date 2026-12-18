@@ -10,7 +10,7 @@ Le site est statique et prêt à être hébergé sur GitHub Pages ou Cloudflare 
 python -m http.server 8080
 ```
 
-Puis ouvrir http://localhost:8080/ depuis le dossier du dépôt. Une connexion Internet est nécessaire pour charger Three.js depuis jsDelivr.
+Puis ouvrir http://localhost:8080/ depuis le dossier du dépôt. Three.js (0.186.1) est rangé dans `vendor/three` : l'application s'ouvre sans connexion Internet.
 
 ## Interface et personnalisation
 
@@ -109,3 +109,9 @@ Test navigateur (serveur local sur le port 8765) : `node tests/browser-md-fix01b
 
 Test : `node tests/browser-md-fix02.mjs` (10 vérifications, mêmes variables d'environnement que `browser-md-fix01b.mjs`).
 
+## Sécurité et vérification — version 0.1.0
+
+- Politique de sécurité dans `_headers` : seul le code de ce dépôt s'exécute. La seule adresse extérieure autorisée est la boutique d'assets WarLike, pour ouvrir une variante gratuite.
+- Three.js n'est plus chargé depuis un CDN ; licences dans `THIRD_PARTY_NOTICES.md`.
+- `npm test` lance les tests unitaires et le contrat DOM ; les tests navigateur (`tests/browser-*.mjs`) tournent en intégration continue.
+- Les règles du dépôt sont dans `AGENTS.md`.

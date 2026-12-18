@@ -1,0 +1,8 @@
+# Modeliser : tout le code vient de ce dépôt, three.js compris (vendor/three).
+# Le hash autorise la carte d'import écrite dans index.html ; tests/policy.test.mjs le recalcule.
+# connect-src : la boutique d'assets, pour ouvrir une variante gratuite (store-variants.js) ; blob: et data: pour les fichiers importés.
+# 'unsafe-inline' ne concerne que les styles.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-UIiVg22PC4ABTdJ22WSTrliOLGvfsog+qnGKL+MGxbk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob: data: https://warlike-asset-stores.pages.dev; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
